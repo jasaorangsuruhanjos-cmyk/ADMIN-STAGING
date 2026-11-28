@@ -928,7 +928,7 @@ async function rushHourSetStatus(orderId,status){
 async function verifyOrderPayment(paymentId){
  if(!confirm('Pastikan dana sudah benar-benar masuk ke rekening/QRIS JOS.\n\nVerifikasi pembayaran ini?'))return;
  try{
-  const {data,error}=await db.rpc('jos_admin_verify_order_payment',{p_payment_id:String(paymentId)});
+  const {data,error}=await db.rpc('jos_admin_verify_order_payment_staging',{p_payment_id:String(paymentId)});
   if(error)throw error;
   if(data?.berhasil===false)throw Error(data.pesan||'Verifikasi pembayaran gagal.');
   alert(data?.pesan||'Pembayaran telah terverifikasi.');
