@@ -8,8 +8,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="./manifest.json?app=jos-admin-app-v1">
-<link rel="icon" type="image/png" sizes="192x192" href="https://raw.githubusercontent.com/jasaorangsuruhanjos-cmyk/-JOS-ADMIN/main/jos-admin-192.png">
-<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/jasaorangsuruhanjos-cmyk/-JOS-ADMIN/main/jos-admin-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./jos-admin-192.png">
+<link rel="apple-touch-icon" href="./jos-admin-192.png">
 <title>Portal Admin JOS</title>
 <style>
 :root{--blue:#0759a8;--navy:#073b70;--pale:#eaf4ff;--ink:#19334c;--muted:#718096;--line:#e3ebf4;--bg:#f3f7fb;--green:#16834b;--red:#bd3942;--shadow:0 10px 28px rgba(9,61,111,.08)}
@@ -134,7 +134,6 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 #josAdminInstallClose{background:#eef3f8;color:#52677a}
 @media(min-width:700px){.jos-admin-install-popup{bottom:18px}}
 
-.stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:14px 0}.stats-grid .stat{background:#f5f9fd;border:1px solid var(--line);border-radius:13px;padding:12px}.stats-grid .stat small{display:block;color:var(--muted);font-size:11px;font-weight:700}.stats-grid .stat strong{display:block;font-size:22px;color:var(--navy);margin-top:5px}@media(min-width:650px){.stats-grid{grid-template-columns:repeat(4,minmax(0,1fr))}} 
 </style>
 </head>
 <body>
@@ -153,7 +152,7 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <div class="card">
 <h2 style="margin:0 0 5px">Login Admin JOS</h2>
 <p class="sub">Akses hanya untuk akun yang terdaftar pada tabel jos_admin_users.</p>
-<form id="loginForm" onsubmit="if(!window.__josAdminLoginReady){event.preventDefault();var m=document.getElementById('loginMsg');if(m){m.textContent=window.__josSupabaseLoadFailed?'Library login gagal dimuat. Buka melalui Chrome dan periksa koneksi.':'Aplikasi login gagal diinisialisasi. Muat ulang halaman; jika berulang, kirim screenshot pesan ini.';m.classList.add('err');}return false;}">
+<form id="loginForm">
 <div class="field">
 <label>Email admin</label>
 <input id="email" type="email" autocomplete="username" required>
@@ -173,7 +172,6 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <button class="active" data-tab="orders"><span class="navicon">📥</span>Pesan Masuk</button>
 <button data-tab="history"><span class="navicon">🕘</span>Riwayat</button>
 <button data-tab="manage"><span class="navicon">🤝</span>Kelola Mitra</button>
-<button data-tab="customers"><span class="navicon">👥</span>Pelanggan</button>
 <button data-tab="affiliate"><span class="navicon">💸</span>Affiliate</button>
 <button data-tab="reports"><span class="navicon">📈</span>Laporan</button>
 <button data-tab="account"><span class="navicon">👤</span>Akun</button>
@@ -226,26 +224,6 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <div id="manage-assign" class="manage-pane hidden">
 <div id="assignList">Memuat...</div>
 </div>
-</div>
-</section>
-
-<section id="tab-customers" class="tab hidden">
-<div class="card">
- <div class="title">Manajemen Pelanggan</div>
- <p class="sub">Data akun pelanggan JOS dari Supabase yang sudah ada. Tidak membuat tabel atau akun baru.</p>
- <div id="customerAccessNotice" class="notice">Memeriksa akses data pelanggan...</div>
- <div class="stats-grid" id="customerStats">
-  <div class="stat"><small>Total pelanggan</small><strong id="customerTotal">—</strong></div>
-  <div class="stat"><small>Terdaftar hari ini</small><strong id="customerToday">—</strong></div>
-  <div class="stat"><small>Aktif</small><strong id="customerActive">—</strong></div>
-  <div class="stat"><small>Belum terverifikasi</small><strong id="customerUnverified">—</strong></div>
-  <div class="stat"><small>Nonaktif</small><strong id="customerInactive">—</strong></div>
- </div>
- <div class="field"><label>Cari pelanggan (nama, email, WhatsApp)</label><input id="customerSearch" type="search" placeholder="Ketik nama, email, atau nomor WhatsApp..." oninput="renderCustomerRows()"></div>
- <div class="title" style="font-size:15px;margin-top:16px">Daftar pelanggan</div>
- <div id="customerList"><div class="empty">Menunggu koneksi data pelanggan.</div></div>
- <div class="title" style="font-size:15px;margin-top:18px">Pertumbuhan pelanggan</div>
- <div id="customerGrowth" class="notice">Grafik akan tampil setelah akses data pelanggan tersedia.</div>
 </div>
 </section>
 
@@ -441,80 +419,54 @@ $(id).classList.toggle('err',error);
 }
 
 async function checkAdminSession(){
-  const loginView=$('loginView'), adminApp=$('adminApp');
-  try{
-    const {data:sessionData,error:sessionError}=await db.auth.getSession();
-    if(sessionError)throw new Error('Gagal membaca sesi: '+sessionError.message);
-    const session=sessionData?.session;
-    if(!session){
-      loginView.classList.remove('hidden');
-      adminApp.classList.add('hidden');
-      return {authorized:false,reason:'no_session'};
-    }
+  const {data:{session}} = await db.auth.getSession();
 
-    const {data:userData,error:userError}=await db.auth.getUser(session.access_token);
-    if(userError||!userData?.user){
-      loginView.classList.remove('hidden');
-      adminApp.classList.add('hidden');
-      msg('loginMsg','Sesi login tidak valid: '+(userError?.message||'data pengguna tidak ditemukan')+'. Silakan login ulang.',true);
-      return {authorized:false,reason:'invalid_session'};
-    }
-
-    const {data,error}=await db.from('jos_admin_users')
-      .select('user_id').eq('user_id',userData.user.id).maybeSingle();
-
-    if(error){
-      loginView.classList.remove('hidden');
-      adminApp.classList.add('hidden');
-      msg('loginMsg','Login berhasil, tetapi pemeriksaan hak Admin gagal. Kode: '+(error.code||'-')+' • '+error.message,true);
-      console.error('JOS ADMIN MEMBERSHIP CHECK',error);
-      return {authorized:false,reason:'membership_query_error'};
-    }
-    if(!data){
-      loginView.classList.remove('hidden');
-      adminApp.classList.add('hidden');
-      msg('loginMsg','Email berhasil login, tetapi ID akun ini belum terdaftar di jos_admin_users. ID akun: '+userData.user.id+'. Jangan kirim password kepada siapa pun.',true);
-      return {authorized:false,reason:'not_admin'};
-    }
-
-    adminUser=userData.user;
-    $('adminEmail').textContent=userData.user.email||'Admin JOS';
-    loginView.classList.add('hidden');
-    adminApp.classList.remove('hidden');
-    initAdminNotifySettings();
-    startAdminBookingListener();
-    await refreshAll();
-    await loadOrders();
-    return {authorized:true};
-  }catch(err){
-    loginView.classList.remove('hidden');
-    adminApp.classList.add('hidden');
-    msg('loginMsg','Pemeriksaan login gagal: '+(err?.message||String(err)),true);
-    console.error('JOS ADMIN LOGIN CHECK',err);
-    return {authorized:false,reason:'unexpected_error'};
+  if(!session){
+    $('loginView').classList.remove('hidden');
+    $('adminApp').classList.add('hidden');
+    return;
   }
+
+  // Tabel jos_admin_users hanya menggunakan kolom user_id dan created_at.
+  const {data,error} = await db
+    .from('jos_admin_users')
+    .select('user_id')
+    .eq('user_id',session.user.id)
+    .maybeSingle();
+
+  if(error || !data){
+    await db.auth.signOut();
+    $('loginView').classList.remove('hidden');
+    $('adminApp').classList.add('hidden');
+    msg('loginMsg','Akun ini tidak terdaftar sebagai admin.',true);
+    return;
+  }
+
+  adminUser = session.user;
+  $('adminEmail').textContent = session.user.email || 'Admin JOS';
+  $('loginView').classList.add('hidden');
+  $('adminApp').classList.remove('hidden');
+
+  initAdminNotifySettings();
+  startAdminBookingListener();
+  await refreshAll();
+  await loadOrders();
 }
 
 $('loginForm').addEventListener('submit',async e=>{
-  e.preventDefault();
-  $('loginBtn').disabled=true;
-  msg('loginMsg','Memeriksa email dan password...');
-  try{
-    const {data,error}=await db.auth.signInWithPassword({
-      email:$('email').value.trim(),
-      password:$('password').value
-    });
-    if(error)throw error;
-    if(!data?.session)throw new Error('Login tidak menghasilkan sesi. Periksa pengaturan autentikasi Supabase.');
-    await checkAdminSession();
-  }catch(err){
-    msg('loginMsg','Login gagal: '+(err?.message||String(err)),true);
-    console.error('JOS ADMIN SIGN IN',err);
-  }finally{
-    $('loginBtn').disabled=false;
-  }
+e.preventDefault();
+$('loginBtn').disabled=true;
+msg('loginMsg','Memeriksa akun...');
+try{
+const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+if(error)throw error;
+await checkAdminSession();
+}catch(err){
+msg('loginMsg','Login gagal: '+err.message,true);
+}finally{
+$('loginBtn').disabled=false;
+}
 });
-window.__josAdminLoginReady=true;
 
 let activeHistorySource='jos';
 let activeReportSource='jos';
@@ -548,14 +500,12 @@ history:['Riwayat Pesanan',''],
 manage:['Kelola Mitra',''],
 affiliate:['Manajemen Affiliate JOS','Persetujuan pendaftaran dan pengelolaan affiliate.'],
 reports:['Laporan',''],
-customers:['Manajemen Pelanggan','Pantau akun, pendaftaran, dan riwayat pelanggan JOS.'],
 account:['Akun Admin','']
 };
 $('pageHeading').textContent=titles[name][0];
 $('pageSubheading').textContent=titles[name][1];
 if(name==='history'){switchHistorySource(activeHistorySource);}
 if(name==='manage')loadMitra();
-if(name==='customers')loadCustomers();
 if(name==='affiliate')loadAffiliates();
 if(name==='reports')switchReportSource(activeReportSource);
 if(name==='account'){hideAccountSettings();}
@@ -571,60 +521,6 @@ if(b.dataset.manage==='partners')loadMitra();
 if(b.dataset.manage==='assign')loadAssignments();
 }));
 
-
-
-let customerRows=[];
-let customerLoaded=false;
-async function loadCustomers(){
- const notice=$('customerAccessNotice'), list=$('customerList');
- if(customerLoaded){renderCustomerRows();return;}
- notice.textContent='Memuat data pelanggan melalui jalur Admin JOS yang aman...';
- try{
-  const {data,error}=await db.functions.invoke('jos-admin-customers',{body:{}});
-  if(error){
-   let detail=error.message||'Permintaan gagal';
-   try{
-    const response=error.context;
-    if(response&&typeof response.json==='function'){
-     const payload=await response.json();
-     detail=payload.detail||payload.error||detail;
-    }
-   }catch(_){}
-   throw new Error(detail);
-  }
-  if(!data||data.success!==true)throw new Error(data?.error||'Respons data pelanggan tidak valid.');
-  customerRows=Array.isArray(data.customers)?data.customers:[];
-  customerLoaded=true;
-  const summary=data.summary||{};
-  $('customerTotal').textContent=Number(summary.total??customerRows.length).toLocaleString('id-ID');
-  $('customerToday').textContent=Number(summary.registered_today||0).toLocaleString('id-ID');
-  $('customerActive').textContent=Number(summary.active||0).toLocaleString('id-ID');
-  $('customerInactive').textContent=Number(summary.inactive||0).toLocaleString('id-ID');
-  $('customerUnverified').textContent=Number(summary.unverified||0).toLocaleString('id-ID');
-  notice.textContent='Data akun JOS berhasil dimuat. Status mengikuti verifikasi email dan status blokir Supabase Auth. Email belum dikonfirmasi ditandai Belum Terverifikasi, bukan Aktif. Akun terblokir ditandai Nonaktif.';
-  renderCustomerRows();renderCustomerGrowth();
- }catch(e){
-  notice.innerHTML='Data pelanggan belum dapat dimuat: <b>'+esc(e.message)+'</b><br><br>Pastikan Anda login menggunakan akun yang terdaftar pada <code>jos_admin_users</code>. Tidak ada data pelanggan yang diubah.';
-  list.innerHTML='<div class="empty">Data belum ditampilkan karena verifikasi Admin atau pembacaan data gagal.</div>';
- }
-}
-function renderCustomerRows(){
- const box=$('customerList');if(!box)return;
- const q=String($('customerSearch')?.value||'').trim().toLowerCase();
- const rows=customerRows.filter(c=>[c.full_name,c.phone,c.email].some(v=>String(v||'').toLowerCase().includes(q)));
- box.innerHTML=rows.length?rows.map(c=>{
-  const status=String(c.account_status||'Tidak diketahui');
-  const cls=status==='Aktif'?'badge green':status==='Nonaktif'?'badge red':status==='Belum Terverifikasi'?'badge':'badge';
-  return '<article class="item"><strong>'+esc(c.full_name||'Nama belum diisi')+'</strong> <span class="'+cls+'">'+esc(status)+'</span><div class="meta">WhatsApp: '+esc(c.phone||'-')+'<br>Email: '+esc(c.email||'-')+'<br>Tanggal daftar: '+esc(dt(c.created_at))+'<br>Sumber: JOS</div></article>';
- }).join(''):'<div class="empty">Tidak ada pelanggan yang cocok.</div>';
-}
-function renderCustomerGrowth(){
- const box=$('customerGrowth');if(!customerRows.length){box.textContent='Belum ada data pertumbuhan untuk ditampilkan.';return;}
- const months=new Map();
- customerRows.forEach(c=>{const d=new Date(c.created_at);if(!Number.isNaN(d.getTime())){const k=d.toLocaleDateString('id-ID',{month:'short',year:'2-digit'});months.set(k,(months.get(k)||0)+1);}});
- const vals=[...months.entries()].slice(-6);const max=Math.max(1,...vals.map(x=>x[1]));
- box.innerHTML=vals.map(([m,n])=>'<div style="display:grid;grid-template-columns:64px 1fr 35px;gap:8px;align-items:center;margin:8px 0"><small>'+esc(m)+'</small><div style="height:10px;background:#eaf1f8;border-radius:10px;overflow:hidden"><div style="height:100%;width:'+Math.round(n/max*100)+'%;background:#0872c5;border-radius:10px"></div></div><b style="font-size:12px">'+n+'</b></div>').join('');
-}
 
 let affiliateRows=[],activeAffiliateFilter='pending';
 document.querySelectorAll('[data-affiliate-filter]').forEach(b=>b.addEventListener('click',()=>{
@@ -857,11 +753,13 @@ async function loadOrders(){
   const paymentLabel=v=>({unpaid:'Menunggu pembayaran',menunggu_verifikasi:'Menunggu verifikasi admin',diterima:'Pembayaran terverifikasi',ditolak:'Pembayaran ditolak'}[String(v||'').toLowerCase()]||v||'Belum ada pembayaran');
   const paymentPanel=o=>{
    const p=latestPayment.get(String(o.id));
-   if(!p)return '<div class="notice" style="margin-top:10px">Belum ada bukti pembayaran yang dikirim pelanggan.</div>';
-   const status=String(p.status_pembayaran||'').toLowerCase(),url=proofUrls[String(p.id)];
-   const proof=url?`<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Bukti pembayaran" style="display:block;max-width:100%;max-height:320px;object-fit:contain;border:1px solid var(--line);border-radius:10px;margin-top:8px"></a><div class="actions"><a class="btn gray" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none">Buka bukti ukuran penuh</a></div>`:(p.bukti_pembayaran?'<div class="notice">Bukti pembayaran belum dapat ditampilkan. Periksa Storage bucket payment-proofs.</div>':'<div class="sub">Pelanggan belum mengunggah bukti.</div>');
-   const verify=status==='menunggu_verifikasi'?`<div class="actions"><button class="btn green" onclick="verifyOrderPayment('${esc(p.id)}')">Konfirmasi pembayaran diterima</button></div><div class="field"><label>Alasan penolakan pembayaran</label><select id="reject-reason-${esc(p.id)}"><option value="">Pilih alasan jika pembayaran ditolak</option><option value="Pembayaran belum masuk atau tidak dapat diverifikasi">Pembayaran belum masuk / tidak dapat diverifikasi</option><option value="Bukti pembayaran buram atau tidak terbaca">Bukti pembayaran buram / tidak terbaca</option><option value="Bukti pembayaran salah atau tidak sesuai">Bukti pembayaran salah / tidak sesuai</option><option value="Nominal pembayaran tidak sesuai">Nominal pembayaran tidak sesuai</option><option value="Lainnya">Lainnya</option></select><textarea id="reject-note-${esc(p.id)}" rows="2" placeholder="Isi keterangan tambahan jika memilih Lainnya atau perlu penjelasan..."></textarea></div><div class="actions"><button class="btn red" onclick="rejectOrderPayment('${esc(p.id)}')">Tolak pembayaran</button></div>`:'';
-   return `<div class="item" style="background:#f8fbfe;margin-top:10px"><strong>Informasi pembayaran</strong><div class="meta">Status: <b>${esc(paymentLabel(status))}</b><br>Total tagihan: <b>${money(p.total_tagihan)}</b><br>Metode: ${esc(p.metode_pembayaran||'QRIS')}<br>Dikirim: ${dt(p.dibuat_pada)}${p.diverifikasi_pada?'<br>Diverifikasi: '+dt(p.diverifikasi_pada):''}${p.catatan_admin?'<br>Catatan admin: '+esc(p.catatan_admin):''}</div>${proof}${verify}</div>`;
+   const status=String(p?.status_pembayaran||'').toLowerCase();
+   const url=p?proofUrls[String(p.id)]:'';
+   const proof=url?`<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Bukti pembayaran" style="display:block;max-width:100%;max-height:320px;object-fit:contain;border:1px solid var(--line);border-radius:10px;margin-top:8px"></a><div class="actions"><a class="btn gray" href="${esc(url)}" target="_blank" rel="noopener" style="text-decoration:none">Buka bukti ukuran penuh</a></div>`:(p?.bukti_pembayaran?'<div class="notice">Bukti pembayaran belum dapat ditampilkan. Periksa Storage bucket payment-proofs.</div>':'<div class="sub">Belum ada bukti pembayaran yang tersimpan.</div>');
+   const uploadBox=status==='diterima'?'':`<div style="margin-top:12px;padding:12px;border:1px dashed #9ab7d1;border-radius:12px;background:#fff"><strong>Tambahkan bukti pembayaran dari WhatsApp</strong><div class="sub" style="margin:5px 0 9px">Pilih foto bukti transfer/QRIS yang dikirim pelanggan. Bukti akan disimpan pada pesanan ini, bukan dikirim ke mitra.</div><input id="admin-proof-${esc(o.id)}" type="file" accept="image/jpeg,image/png,image/webp" style="width:100%;font-size:12px"><button class="btn blue" style="margin-top:9px" onclick="attachWhatsAppPaymentProof('${esc(o.id)}','admin-proof-${esc(o.id)}',this)">Simpan bukti ke pesanan</button></div>`;
+   const verify=p&&status==='menunggu_verifikasi'?`<div class="actions"><button class="btn green" onclick="verifyOrderPayment('${esc(p.id)}')">Konfirmasi pembayaran diterima</button></div><div class="field"><label>Alasan penolakan pembayaran</label><select id="reject-reason-${esc(p.id)}"><option value="">Pilih alasan jika pembayaran ditolak</option><option value="Pembayaran belum masuk atau tidak dapat diverifikasi">Pembayaran belum masuk / tidak dapat diverifikasi</option><option value="Bukti pembayaran buram atau tidak terbaca">Bukti pembayaran buram / tidak terbaca</option><option value="Bukti pembayaran salah atau tidak sesuai">Bukti pembayaran salah / tidak sesuai</option><option value="Nominal pembayaran tidak sesuai">Nominal pembayaran tidak sesuai</option><option value="Lainnya">Lainnya</option></select><textarea id="reject-note-${esc(p.id)}" rows="2" placeholder="Isi keterangan tambahan jika memilih Lainnya atau perlu penjelasan..."></textarea></div><div class="actions"><button class="btn red" onclick="rejectOrderPayment('${esc(p.id)}')">Tolak pembayaran</button></div>`:'';
+   if(!p)return `<div class="notice" style="margin-top:10px">Belum ada bukti pembayaran pada pesanan ini.${uploadBox}</div>`;
+   return `<div class="item" style="background:#f8fbfe;margin-top:10px"><strong>Informasi pembayaran</strong><div class="meta">Status: <b>${esc(paymentLabel(status))}</b><br>Total tagihan: <b>${money(p.total_tagihan)}</b><br>Metode: ${esc(p.metode_pembayaran||'QRIS')}<br>Dikirim: ${dt(p.dibuat_pada)}${p.diverifikasi_pada?'<br>Diverifikasi: '+dt(p.diverifikasi_pada):''}${p.catatan_admin?'<br>Catatan admin: '+esc(p.catatan_admin):''}</div>${proof}${verify}${uploadBox}</div>`;
   };
   const isFinishedOrCancelled=o=>{const st=String(o.status||'').trim().toLowerCase();return st.includes('selesai')||st.includes('dibatalkan')||st==='batal'||st==='cancelled'||st==='canceled'||st.includes('cancel');};
   const rows=orderRows.filter(o=>!isFinishedOrCancelled(o));
@@ -925,10 +823,59 @@ async function rushHourSetStatus(orderId,status){
  }
 }
 
+async function attachWhatsAppPaymentProof(orderId,inputId,button){
+ const input=$(inputId),file=input?.files?.[0];
+ if(!file){alert('Pilih foto bukti pembayaran terlebih dahulu.');return;}
+ const allowed=['image/jpeg','image/png','image/webp'];
+ if(!allowed.includes(file.type)){alert('Format bukti harus JPG, PNG, atau WEBP.');return;}
+ if(file.size>10*1024*1024){alert('Ukuran foto maksimal 10 MB.');return;}
+ const order=orderRows.find(o=>String(o.id)===String(orderId));
+ if(!order){alert('Pesanan tidak ditemukan. Muat ulang daftar pesanan.');return;}
+ const orderStatus=String(order.status||'').trim().toLowerCase();
+ if(!['mitra ditugaskan','berhasil mendapatkan mitra'].includes(orderStatus)){
+  alert('Bukti hanya dapat ditambahkan untuk pesanan yang sudah mendapatkan mitra dan belum masuk tahap pekerjaan.');return;
+ }
+ const amount=Number(order.harga_jasa||0);
+ if(!Number.isFinite(amount)||amount<=0){alert('Total tagihan pesanan tidak valid. Bukti tidak disimpan.');return;}
+ const oldText=button?.textContent;
+ if(button){button.disabled=true;button.textContent='Menyimpan bukti...';}
+ let uploadedPath=null;
+ try{
+  const {data:{user},error:userError}=await db.auth.getUser();
+  if(userError)throw userError;
+  if(!user?.id)throw new Error('Sesi Admin JOS tidak ditemukan. Silakan login ulang.');
+  const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+  const safeName='wa-'+Date.now()+'-'+Math.random().toString(36).slice(2,9)+'.'+ext;
+  uploadedPath='admin/'+user.id+'/'+order.id+'/'+safeName;
+  const {error:uploadError}=await db.storage.from('payment-proofs').upload(uploadedPath,file,{contentType:file.type,cacheControl:'3600',upsert:false});
+  if(uploadError)throw uploadError;
+  const {data:existing,error:readError}=await db.from('jos_order_payments').select('id,status_pembayaran').eq('order_id',String(order.id)).order('dibuat_pada',{ascending:false}).limit(1);
+  if(readError)throw readError;
+  const current=existing?.[0];
+  if(current?.status_pembayaran==='diterima')throw new Error('Pembayaran pesanan ini sudah terverifikasi. Bukti lama tidak akan ditimpa.');
+  const paymentData={bukti_pembayaran:uploadedPath,status_pembayaran:'menunggu_verifikasi',total_tagihan:amount,metode_pembayaran:'QRIS',catatan_admin:null,diverifikasi_oleh:null,diverifikasi_pada:null};
+  let saveError;
+  if(current){
+   ({error:saveError}=await db.from('jos_order_payments').update(paymentData).eq('id',String(current.id)));
+  }else{
+   ({error:saveError}=await db.from('jos_order_payments').insert({order_id:String(order.id),customer_id:order.customer_id,...paymentData}));
+  }
+  if(saveError)throw saveError;
+  alert('Bukti pembayaran berhasil disimpan dan terhubung ke pesanan '+(order.kode_order||order.id)+'. Sekarang Admin dapat memeriksa bukti lalu menekan Konfirmasi pembayaran diterima.');
+  input.value='';
+  await loadOrders();
+ }catch(e){
+  if(uploadedPath){try{await db.storage.from('payment-proofs').remove([uploadedPath]);}catch(_){}}
+  alert('Gagal menyimpan bukti pembayaran: '+(e.message||e));
+ }finally{
+  if(button){button.disabled=false;button.textContent=oldText||'Simpan bukti ke pesanan';}
+ }
+}
+
 async function verifyOrderPayment(paymentId){
  if(!confirm('Pastikan dana sudah benar-benar masuk ke rekening/QRIS JOS.\n\nVerifikasi pembayaran ini?'))return;
  try{
-  const {data,error}=await db.rpc('jos_admin_verify_order_payment_staging',{p_payment_id:String(paymentId)});
+  const {data,error}=await db.rpc('jos_admin_verify_order_payment',{p_payment_id:String(paymentId)});
   if(error)throw error;
   if(data?.berhasil===false)throw Error(data.pesan||'Verifikasi pembayaran gagal.');
   alert(data?.pesan||'Pembayaran telah terverifikasi.');
@@ -1045,6 +992,29 @@ function adminEvidenceForStep(evidenceRows,stepIndex){
  const rows=[...matched,...unknown];
  return rows.length?adminOrderEvidenceHtml(rows):'';
 }
+async function renderMitraFeePayoutPanel(o){
+ const [claimResult,payoutResult]=await Promise.all([db.from('jos_order_mitra').select('mitra_id,is_coordinator').in('order_id',[String(o.id),String(o.kode_order||'')]),db.from('jos_mitra_fee_payouts').select('mitra_id,amount,transfer_reference,paid_at').eq('order_id',String(o.id))]);
+ if(claimResult.error)throw claimResult.error;if(payoutResult.error)throw payoutResult.error;
+ let claims=claimResult.data||[];if(!claims.length&&(o.partner_id||o.koordinator_id))claims=[{mitra_id:o.partner_id||o.koordinator_id}];
+ const ids=[...new Set(claims.map(x=>x.mitra_id).filter(Boolean))];if(!ids.length)return '<h3 style="font-size:15px;margin:18px 0 8px">Pembayaran fee mitra</h3><div class="sub">Belum ada mitra yang tercatat pada pesanan ini.</div>';
+ const {data:profiles,error}=await db.from('jos_mitra_profiles').select('id,nama_lengkap,whatsapp').in('id',ids);if(error)throw error;
+ const pm=new Map((profiles||[]).map(x=>[String(x.id),x])),paid=new Map((payoutResult.data||[]).map(x=>[String(x.mitra_id),x])),completed=String(o.status||'').toLowerCase().includes('selesai');
+ return '<h3 style="font-size:15px;margin:18px 0 8px">Pembayaran fee mitra</h3><p class="sub">Nominal mengikuti fee per mitra yang tersimpan pada pesanan. Tandai hanya setelah transfer benar-benar dilakukan.</p>'+ids.map(mid=>{const p=pm.get(String(mid)),v=paid.get(String(mid)),amount=Number(o.upah_mitra||0);return '<div class="item" style="margin:8px 0"><b>'+esc(p?.nama_lengkap||'Mitra')+'</b> • '+esc(p?.whatsapp||'-')+'<div class="meta">Fee: <b>'+money(v?.amount??amount)+'</b><br>Status: <b>'+(v?'Sudah dibayar':'Belum dibayar')+'</b>'+(v?'<br>Referensi: '+esc(v.transfer_reference)+'<br>Waktu: '+dt(v.paid_at):'')+'</div>'+(v?'':'<button class="btn" style="margin-top:8px" '+(!completed||amount<=0?'disabled':'')+' onclick="markMitraFeePaid(\''+esc(o.id)+'\',\''+esc(mid)+'\',\''+esc(o.kode_order||o.id)+'\')">Tandai Fee Sudah Dibayar</button>')+'</div>';}).join('');
+}
+async function markMitraFeePaid(orderId,mitraId,kodeOrder){const reference=prompt('Masukkan nomor referensi transfer untuk '+kodeOrder+'.');if(reference===null)return;if(reference.trim().length<2){alert('Referensi transfer wajib diisi.');return;}if(!confirm('Pastikan transfer fee sudah berhasil dilakukan. Catat pembayaran untuk mitra ini?'))return;try{const {data,error}=await db.functions.invoke('jos-mitra-fee-payout',{body:{order_id:orderId,mitra_id:mitraId,transfer_reference:reference.trim(),kode_order:kodeOrder}});if(error)throw error;if(!data?.success)throw Error(data?.message||'Pembayaran gagal dicatat.');alert('Fee mitra berhasil dicatat. WhatsApp: '+(data.whatsapp?.queued?'masuk antrean pengiriman':'belum masuk antrean ('+(data.whatsapp?.warning||'perlu dicek')+')')+'. Push: '+(data.notification?.sent||0)+' perangkat.');await openAdminOrderDetail(orderId);}catch(e){alert('Gagal mencatat pembayaran: '+(e.message||e));}}
+async function adminCompleteOrderAfterMitra(orderId,kodeOrder){
+ const note=prompt('Catatan penyelesaian admin (opsional):','Diselesaikan Admin JOS karena mitra sudah mengunggah bukti pekerjaan selesai dan pelanggan belum mengonfirmasi.');
+ if(note===null)return;
+ if(!confirm('Pastikan bukti pekerjaan selesai sudah diperiksa. Admin akan menutup pesanan '+kodeOrder+' tanpa mengubah status pembayaran pelanggan. Lanjutkan?'))return;
+ try{
+  const {data,error}=await db.rpc('jos_admin_complete_order_after_mitra',{p_order_id:orderId,p_note:note.trim()||null});
+  if(error)throw error;
+  if(!data?.success)throw Error(data?.message||'Pesanan belum dapat diselesaikan.');
+  alert('Pesanan berhasil diselesaikan oleh Admin JOS. Riwayat tindakan admin tersimpan.');
+  await Promise.all([loadOrders(),openAdminOrderDetail(orderId)]);
+ }catch(e){alert('Gagal menyelesaikan pesanan: '+(e.message||e));}
+}
+
 async function openAdminOrderDetail(id){
  const modal=$('orderDetailModal'),content=$('orderDetailContent');
  modal.classList.remove('hidden');content.innerHTML='<div class="empty">Memuat detail, timeline, pembayaran, dan foto pesanan...</div>';
@@ -1067,8 +1037,14 @@ async function openAdminOrderDetail(id){
    try{const {data,error}=await db.storage.from('payment-proofs').createSignedUrl(payment.bukti_pembayaran,600);if(!error)url=data?.signedUrl||'';}catch(_){}
    paymentProof=url?`<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="Bukti pembayaran" style="display:block;width:min(100%,230px);max-height:190px;object-fit:contain;border:1px solid var(--line);border-radius:9px;margin-top:8px"><span>Buka bukti pembayaran</span></a>`:'<div class="sub">Bukti pembayaran tersimpan tetapi tautan foto tidak dapat dibuat.</div>';
   }else paymentProof='<div class="sub">Belum ada bukti pembayaran.</div>';
+  const payoutPanel=await renderMitraFeePayoutPanel(o);
   const ps=String(payment?.status_pembayaran||o.payment_status||'unpaid').toLowerCase(),st=String(o.status||'').toLowerCase();
   const cancelled=st.includes('batal')||st.includes('cancel'),awaitingCustomer=st.includes('menunggu konfirmasi pelanggan');
+  const hasCompletedProof=evidenceRows.some(ev=>String(ev.tahap||'').toLowerCase().includes('selesai'));
+  const adminCompletionPanel=awaitingCustomer&&!cancelled&&hasCompletedProof
+   ?'<div class="item" style="margin-top:14px;background:#f2f8ff"><b>Konfirmasi penyelesaian oleh Admin</b><p class="sub">Mitra sudah mengunggah bukti selesai, tetapi pelanggan belum mengonfirmasi. Periksa bukti terlebih dahulu sebelum menutup pesanan.</p><button class="btn green" onclick="adminCompleteOrderAfterMitra(\''+esc(o.id)+'\',\''+esc(o.kode_order||o.id)+'\')">Selesaikan Pesanan sebagai Admin</button></div>'
+   :'';
+
   const verified=ps==='diterima'||ps==='paid'||st.includes('pembayaran dikonfirmasi')||st.includes('mitra dalam perjalanan')||st.includes('menuju lokasi')||st.includes('perjalanan')||st.includes('pengerjaan')||awaitingCustomer||st==='selesai';
   const awaitingAdmin=ps==='menunggu_verifikasi',rejected=ps==='ditolak';
   const hasMitra=st.includes('mitra ditugaskan')||st.includes('berhasil mendapatkan mitra')||st.includes('mitra ditemukan')||st.includes('konfirmasi payment')||st.includes('menunggu pembayaran')||verified||awaitingAdmin||rejected;
@@ -1078,7 +1054,7 @@ async function openAdminOrderDetail(id){
   const timeline=cancelled?'<div class="order-detail-cancel">✕ Pesanan dibatalkan</div>':`<ol class="order-detail-timeline">${steps.map((label,i)=>{const done=i<current,active=i===current;let extra='';if(i===2)extra=`<div class="order-detail-step-extra">${esc(o.nama_mitra||'Mitra belum ditetapkan')}${o.whatsapp_mitra?' • '+esc(o.whatsapp_mitra):''}</div>`;if(i===4&&awaitingAdmin)extra='<div class="order-detail-step-extra">Bukti pembayaran sudah dikirim. Menunggu pemeriksaan Admin JOS.</div>';if(i===5&&verified)extra='<div class="order-detail-step-extra">Pembayaran telah diverifikasi Admin JOS.</div>';if(i>=6) {const photos=adminEvidenceForStep(evidenceRows,i);if(photos)extra+=`<div class="order-detail-step-extra">${photos}</div>`;}return `<li class="${done?'done':active?'current':''}"><span class="step-dot">${done?'✓':active?'●':i+1}</span><div class="order-detail-step-content">${label}${extra?`<div>${extra}</div>`:''}</div></li>`;}).join('')}</ol>`;
   const paymentStatus=({unpaid:'Menunggu pembayaran',menunggu_verifikasi:'Menunggu verifikasi admin',diterima:'Pembayaran terverifikasi',ditolak:'Pembayaran ditolak',paid:'Lunas'}[ps]||payment?.status_pembayaran||o.payment_status||'Belum ada pembayaran');
   $('orderDetailTitle').textContent='Detail Pesanan • '+(o.kode_order||'-');
-  content.innerHTML=`<div class="order-detail-grid"><div class="order-detail-field"><small>Kode pesanan</small><div>${esc(o.kode_order||'-')}</div></div><div class="order-detail-field"><small>Status pesanan</small><div><span class="badge">${esc(o.status||'-')}</span></div></div><div class="order-detail-field"><small>Layanan</small><div>${esc(o.nama_layanan||'-')}</div></div><div class="order-detail-field"><small>Waktu dibuat</small><div>${dt(o.dibuat_pada)}</div></div><div class="order-detail-field"><small>Nama pelanggan</small><div>${esc(o.nama_pelanggan||'-')}</div></div><div class="order-detail-field"><small>WhatsApp pelanggan</small><div>${esc(o.whatsapp_pelanggan||'-')}</div></div><div class="order-detail-field"><small>Alamat</small><div>${esc(o.alamat||'-')}</div></div><div class="order-detail-field"><small>Detail pesanan</small><div>${esc(o.deskripsi||'-')}</div></div><div class="order-detail-field"><small>Mitra</small><div>${esc(o.nama_mitra||'Belum ditugaskan')}<br>${esc(o.whatsapp_mitra||'')}</div></div><div class="order-detail-field"><small>Biaya pelanggan</small><div>${money(payment?.total_tagihan??o.harga_jasa)}</div></div><div class="order-detail-field"><small>Fee bersih mitra</small><div>${money(o.upah_mitra)}</div></div><div class="order-detail-field"><small>Status pembayaran</small><div>${esc(paymentStatus)}<br>${esc(payment?.metode_pembayaran||'-')}<br>${payment?.dibuat_pada?'Dikirim: '+dt(payment.dibuat_pada):''}${payment?.diverifikasi_pada?'<br>Diverifikasi: '+dt(payment.diverifikasi_pada):''}${payment?.catatan_admin?'<br>Catatan admin: '+esc(payment.catatan_admin):''}</div></div></div><h3 style="font-size:15px;margin:18px 0 8px">Timeline pesanan pelanggan</h3><p class="sub">Urutan status mengikuti tampilan pelacakan pesanan pelanggan JOS.</p>${timeline}<h3 style="font-size:15px;margin:18px 0 8px">Bukti pembayaran</h3>${paymentProof}<h3 style="font-size:15px;margin:18px 0 8px">Semua foto bukti pekerjaan</h3>${adminOrderEvidenceHtml(evidenceRows)}`;
+  content.innerHTML=`<div class="order-detail-grid"><div class="order-detail-field"><small>Kode pesanan</small><div>${esc(o.kode_order||'-')}</div></div><div class="order-detail-field"><small>Status pesanan</small><div><span class="badge">${esc(o.status||'-')}</span></div></div><div class="order-detail-field"><small>Layanan</small><div>${esc(o.nama_layanan||'-')}</div></div><div class="order-detail-field"><small>Waktu dibuat</small><div>${dt(o.dibuat_pada)}</div></div><div class="order-detail-field"><small>Nama pelanggan</small><div>${esc(o.nama_pelanggan||'-')}</div></div><div class="order-detail-field"><small>WhatsApp pelanggan</small><div>${esc(o.whatsapp_pelanggan||'-')}</div></div><div class="order-detail-field"><small>Alamat</small><div>${esc(o.alamat||'-')}</div></div><div class="order-detail-field"><small>Detail pesanan</small><div>${esc(o.deskripsi||'-')}</div></div><div class="order-detail-field"><small>Mitra</small><div>${esc(o.nama_mitra||'Belum ditugaskan')}<br>${esc(o.whatsapp_mitra||'')}</div></div><div class="order-detail-field"><small>Biaya pelanggan</small><div>${money(payment?.total_tagihan??o.harga_jasa)}</div></div><div class="order-detail-field"><small>Fee bersih mitra</small><div>${money(o.upah_mitra)}</div></div><div class="order-detail-field"><small>Status pembayaran</small><div>${esc(paymentStatus)}<br>${esc(payment?.metode_pembayaran||'-')}<br>${payment?.dibuat_pada?'Dikirim: '+dt(payment.dibuat_pada):''}${payment?.diverifikasi_pada?'<br>Diverifikasi: '+dt(payment.diverifikasi_pada):''}${payment?.catatan_admin?'<br>Catatan admin: '+esc(payment.catatan_admin):''}</div></div></div><h3 style="font-size:15px;margin:18px 0 8px">Timeline pesanan pelanggan</h3><p class="sub">Urutan status mengikuti tampilan pelacakan pesanan pelanggan JOS.</p>${timeline}${adminCompletionPanel}<h3 style="font-size:15px;margin:18px 0 8px">Bukti pembayaran</h3>${paymentProof}<h3 style="font-size:15px;margin:18px 0 8px">Semua foto bukti pekerjaan</h3>${adminOrderEvidenceHtml(evidenceRows)}${payoutPanel}`;
  }catch(e){content.innerHTML=`<div class="notice">Gagal membuka detail pesanan: ${esc(e.message||e)}</div>`;}
 }
 
@@ -1561,7 +1537,7 @@ checkAdminSession();
 <script>
 if('serviceWorker' in navigator && location.protocol==='https:'){
 window.addEventListener('load',()=>{
-navigator.serviceWorker.register('./service-worker.js?v=jos-admin-staging-v7',{scope:'./'})
+navigator.serviceWorker.register('./service-worker.js?v=jos-admin-app-v1',{scope:'./'})
 .then(reg=>{
 console.log('JOS Admin PWA aktif:',reg.scope);
 })
