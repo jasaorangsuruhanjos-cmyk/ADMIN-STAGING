@@ -295,6 +295,7 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
     <div class="title">Edit elemen terpilih</div>
     <div id="josWbSelected" class="sub" style="padding:10px;background:#f3f7fb;border-radius:9px;margin:8px 0">Belum ada elemen dipilih.</div>
     <div class="field"><label>Teks elemen (khusus elemen tanpa anak)</label><textarea id="josWbText" rows="3" placeholder="Pilih elemen teks terlebih dahulu"></textarea></div>
+    <div class="field"><label>URL gambar (untuk elemen gambar)</label><input id="josWbImage" type="url" placeholder="https://..."></div><div class="field"><label>Upload gambar dari HP</label><input id="josWbImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></div>
     <div class="field"><label>Warna teks</label><input id="josWbColor" type="text" placeholder="#123456 atau kosongkan"></div>
     <div class="field"><label>Warna latar</label><input id="josWbBg" type="text" placeholder="#ffffff atau transparent"></div>
     <div class="field"><label>Ukuran teks</label><input id="josWbFont" type="text" placeholder="16px"></div>
@@ -1624,6 +1625,8 @@ function josWbMessage(e){
   document.getElementById('josWbSelected').textContent=josWbSelected.tag+' · '+josWbSelected.selector;
   document.getElementById('josWbText').value=josWbSelected.text||'';
   document.getElementById('josWbText').disabled=!josWbSelected.textEditable;
+  document.getElementById('josWbImage').value=old?.src||josWbSelected.src||'';
+  document.getElementById('josWbImage').disabled=josWbSelected.tag!=='img';
   const old=josWbOverrides.find(x=>x.selector===josWbSelected.selector);
   Object.entries(josWbFields).forEach(([key,id])=>document.getElementById(id).value=old?.styles?.[key]??'');
   if(old?.text!==undefined)document.getElementById('josWbText').value=old.text;
@@ -1637,6 +1640,7 @@ document.getElementById('josWbApply').onclick=()=>{
  const styles=josWbReadStyles(),textEl=document.getElementById('josWbText');
  const item={selector:josWbSelected.selector,styles};
  if(!textEl.disabled)item.text=textEl.value;
+ const imageUrl=document.getElementById('josWbImage').value.trim();if(josWbSelected.tag==='img'&&imageUrl)item.src=imageUrl;
  const idx=josWbOverrides.findIndex(x=>x.selector===item.selector);
  if(idx>=0)josWbOverrides[idx]=item;else josWbOverrides.push(item);
  josWbSend('apply',{overrides:josWbOverrides});
@@ -1652,6 +1656,20 @@ document.getElementById('josWbPublish').onclick=async()=>{
  const {data:{session}}=await josWbDb.auth.getSession();if(!session){josWbStatus('Sesi berakhir. Login ulang.',true);return;}
  const {error}=await josWbDb.from('jos_website_published').upsert({id:'main',content:{overrides:josWbOverrides},published_at:new Date().toISOString(),published_by:session.user.id});
  if(error){josWbStatus('Publikasi gagal: '+error.message,true);return;}josWbStatus('Berhasil diterbitkan. Muat ulang website JOS untuk melihat perubahan.');
+};
+document.getElementById('josWbImageFile').onchange=async ev=>{
+ const file=ev.target.files?.[0];if(!file)return;
+ if(!/^image\\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>10*1024*1024){josWbStatus('Pilih JPG, PNG, WEBP, atau GIF maksimal 10 MB.',true);ev.target.value='';return;}
+ try{
+  josWbStatus('Mengunggah gambar...');
+  const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+  const path='site/'+Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;
+  const {error}=await josWbDb.storage.from('jos-website-assets').upload(path,file,{cacheControl:'3600',upsert:false,contentType:file.type});
+  if(error)throw error;
+  const {data}=josWbDb.storage.from('jos-website-assets').getPublicUrl(path);
+  document.getElementById('josWbImage').value=data.publicUrl;
+  josWbStatus('Gambar berhasil diunggah. Pilih elemen gambar lalu Terapkan ke Pratinjau.');
+ }catch(err){josWbStatus('Upload gambar gagal: '+err.message,true);}
 };
 document.getElementById('josWbReload').onclick=josWbLoadDraft;
 document.getElementById('josWbReset').onclick=()=>{josWbSelected=null;document.getElementById('josWbSelected').textContent='Belum ada elemen dipilih.';josWbSend('disable');};
