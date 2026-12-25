@@ -174,6 +174,7 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <button data-tab="manage"><span class="navicon">🤝</span>Kelola Mitra</button>
 <button data-tab="affiliate"><span class="navicon">💸</span>Affiliate</button>
 <button data-tab="reports"><span class="navicon">📈</span>Laporan</button>
+<button data-tab="notifications"><span class="navicon">🔔</span>Notifikasi</button>
 <button data-tab="account"><span class="navicon">👤</span>Akun</button>
 </div>
 
@@ -266,6 +267,30 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <div id="rhReportSummary" style="margin-top:14px"></div>
 <div id="rhReportList"></div>
 </div>
+</div>
+</section>
+
+<section id="tab-notifications" class="tab hidden">
+<div class="card">
+ <div class="title">Kirim Notifikasi JOS</div>
+ <p class="sub">Kirim pesan ke kotak notifikasi akun pelanggan dan/atau mitra aktif. Notifikasi tersimpan di lonceng akun penerima.</p>
+ <div class="field"><label>Penerima</label>
+  <select id="manualNoticeAudience">
+   <option value="customers">Semua pelanggan JOS</option>
+   <option value="mitra">Semua mitra JOS yang aktif</option>
+   <option value="both">Pelanggan dan mitra aktif</option>
+  </select>
+ </div>
+ <div class="field"><label>Judul notifikasi</label><input id="manualNoticeTitle" maxlength="100" placeholder="Contoh: Informasi layanan JOS"></div>
+ <div class="field"><label>Isi pesan</label><textarea id="manualNoticeBody" rows="5" maxlength="2000" placeholder="Tulis informasi yang ingin disampaikan..."></textarea></div>
+ <div class="notice">Pesan akan masuk ke riwayat notifikasi di akun penerima. Periksa kembali isi pesan sebelum mengirim.</div>
+ <div class="actions"><button class="btn" id="manualNoticeSend">Kirim Notifikasi</button></div>
+ <div id="manualNoticeMsg" class="msg" aria-live="polite"></div>
+</div>
+<div class="card">
+ <div class="title">Riwayat Notifikasi Terkirim</div>
+ <p class="sub">Riwayat pengiriman manual melalui Admin Staging.</p>
+ <div id="manualNoticeHistory" class="sub">Belum dimuat.</div>
 </div>
 </section>
 
@@ -491,6 +516,46 @@ function switchReportSource(source){
  else loadRushHourReports();
 }
 
+/* NOTIFIKASI MANUAL ADMIN JOS — STAGING */
+function setManualNoticeMsg(message,bad=false){
+ const el=$('manualNoticeMsg');if(!el)return;
+ el.textContent=message;el.classList.toggle('err',!!bad);
+}
+async function sendManualNotification(){
+ const btn=$('manualNoticeSend');if(!btn)return;
+ const audience=$('manualNoticeAudience').value;
+ const title=$('manualNoticeTitle').value.trim();
+ const body=$('manualNoticeBody').value.trim();
+ if(!title||!body){setManualNoticeMsg('Judul dan isi pesan wajib diisi.',true);return;}
+ if(!confirm('Kirim notifikasi ini kepada '+({customers:'semua pelanggan JOS',mitra:'semua mitra JOS aktif',both:'semua pelanggan dan mitra JOS aktif'}[audience]||'penerima')+'?'))return;
+ btn.disabled=true;btn.textContent='Mengirim...';setManualNoticeMsg('Sedang mengirim notifikasi...');
+ try{
+  const {data,error}=await db.rpc('jos_admin_send_manual_notification',{
+   p_audience:audience,p_title:title,p_body:body,p_recipient_id:null
+  });
+  if(error)throw error;
+  if(!data?.success)throw new Error(data?.message||'Server belum mengonfirmasi pengiriman.');
+  setManualNoticeMsg('Berhasil dikirim. Pelanggan: '+(data.customers_sent||0)+' akun; Mitra: '+(data.mitra_sent||0)+' akun.');
+  $('manualNoticeTitle').value='';$('manualNoticeBody').value='';
+  await loadManualNotificationHistory();
+ }catch(e){setManualNoticeMsg('Gagal mengirim: '+(e.message||'Kesalahan tidak diketahui'),true);}
+ finally{btn.disabled=false;btn.textContent='Kirim Notifikasi';}
+}
+async function loadManualNotificationHistory(){
+ const box=$('manualNoticeHistory');if(!box)return;
+ box.textContent='Memuat riwayat...';
+ try{
+  const [{data:customers,error:ce},{data:mitra,error:me}]=await Promise.all([
+   db.from('jos_customer_notifications').select('id,title,body,created_at').eq('environment','staging').eq('notification_type','admin_broadcast').order('created_at',{ascending:false}).limit(30),
+   db.from('jos_mitra_notifications').select('id,title,body,created_at').eq('environment','staging').eq('notification_type','admin_broadcast').order('created_at',{ascending:false}).limit(30)
+  ]);
+  if(ce)throw ce;if(me)throw me;
+  const rows=[...(customers||[]).map(x=>({...x,who:'Pelanggan'})),...(mitra||[]).map(x=>({...x,who:'Mitra'}))].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,30);
+  box.innerHTML=rows.length?rows.map(x=>'<div class="item"><strong>'+esc(x.title)+'</strong><div class="meta">'+esc(x.who)+' • '+esc(dt(x.created_at))+'</div><div class="sub" style="white-space:pre-line;margin-top:5px">'+esc(x.body)+'</div></div>').join(''):'Belum ada notifikasi manual.';
+ }catch(e){box.textContent='Riwayat belum dapat dimuat: '+(e.message||'Gagal memuat');}
+}
+$('manualNoticeSend')?.addEventListener('click',sendManualNotification);
+
 function tab(name){
 document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
 document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('hidden',s.id!=='tab-'+name));
@@ -500,6 +565,7 @@ history:['Riwayat Pesanan',''],
 manage:['Kelola Mitra',''],
 affiliate:['Manajemen Affiliate JOS','Persetujuan pendaftaran dan pengelolaan affiliate.'],
 reports:['Laporan',''],
+notifications:['Kirim Notifikasi JOS','Kirim pengumuman ke pelanggan dan mitra JOS.'],
 account:['Akun Admin','']
 };
 $('pageHeading').textContent=titles[name][0];
@@ -508,6 +574,7 @@ if(name==='history'){switchHistorySource(activeHistorySource);}
 if(name==='manage')loadMitra();
 if(name==='affiliate')loadAffiliates();
 if(name==='reports')switchReportSource(activeReportSource);
+if(name==='notifications')loadManualNotificationHistory();
 if(name==='account'){hideAccountSettings();}
 }
 
