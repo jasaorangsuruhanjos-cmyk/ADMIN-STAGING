@@ -1659,7 +1659,7 @@ document.getElementById('josWbPublish').onclick=async()=>{
 };
 document.getElementById('josWbImageFile').onchange=async ev=>{
  const file=ev.target.files?.[0];if(!file)return;
- if(!/^image\\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>10*1024*1024){josWbStatus('Pilih JPG, PNG, WEBP, atau GIF maksimal 10 MB.',true);ev.target.value='';return;}
+ if(!/^image\/(jpeg|png|webp|gif)$/.test(file.type)||file.size>10*1024*1024){josWbStatus('Pilih JPG, PNG, WEBP, atau GIF maksimal 10 MB.',true);ev.target.value='';return;}
  try{
   josWbStatus('Mengunggah gambar...');
   const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
