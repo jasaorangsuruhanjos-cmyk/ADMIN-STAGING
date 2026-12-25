@@ -279,8 +279,11 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
    <option value="customers">Semua pelanggan JOS</option>
    <option value="mitra">Semua mitra JOS yang aktif</option>
    <option value="both">Pelanggan dan mitra aktif</option>
+   <option value="customer">Satu pelanggan tertentu</option>
+   <option value="single_mitra">Satu mitra tertentu</option>
   </select>
  </div>
+ <div class="field hidden" id="manualNoticeRecipientWrap"><label id="manualNoticeRecipientLabel">Pilih akun penerima</label><select id="manualNoticeRecipient"><option value="">Memuat akun...</option></select></div>
  <div class="field"><label>Judul notifikasi</label><input id="manualNoticeTitle" maxlength="100" placeholder="Contoh: Informasi layanan JOS"></div>
  <div class="field"><label>Isi pesan</label><textarea id="manualNoticeBody" rows="5" maxlength="2000" placeholder="Tulis informasi yang ingin disampaikan..."></textarea></div>
  <div class="notice">Pesan akan masuk ke riwayat notifikasi di akun penerima. Periksa kembali isi pesan sebelum mengirim.</div>
@@ -526,12 +529,14 @@ async function sendManualNotification(){
  const audience=$('manualNoticeAudience').value;
  const title=$('manualNoticeTitle').value.trim();
  const body=$('manualNoticeBody').value.trim();
+ const recipientId=$('manualNoticeRecipient')?.value||null;
+ if(['customer','single_mitra'].includes(audience)&&!recipientId){setManualNoticeMsg('Pilih akun penerima terlebih dahulu.',true);return;}
  if(!title||!body){setManualNoticeMsg('Judul dan isi pesan wajib diisi.',true);return;}
  if(!confirm('Kirim notifikasi ini kepada '+({customers:'semua pelanggan JOS',mitra:'semua mitra JOS aktif',both:'semua pelanggan dan mitra JOS aktif'}[audience]||'penerima')+'?'))return;
  btn.disabled=true;btn.textContent='Mengirim...';setManualNoticeMsg('Sedang mengirim notifikasi...');
  try{
   const {data,error}=await db.rpc('jos_admin_send_manual_notification',{
-   p_audience:audience,p_title:title,p_body:body,p_recipient_id:null
+   p_audience:audience,p_title:title,p_body:body,p_recipient_id:recipientId
   });
   if(error)throw error;
   if(!data?.success)throw new Error(data?.message||'Server belum mengonfirmasi pengiriman.');
@@ -541,6 +546,21 @@ async function sendManualNotification(){
  }catch(e){setManualNoticeMsg('Gagal mengirim: '+(e.message||'Kesalahan tidak diketahui'),true);}
  finally{btn.disabled=false;btn.textContent='Kirim Notifikasi';}
 }
+async function loadManualNoticeRecipients(){
+ const audience=$('manualNoticeAudience')?.value;
+ const wrap=$('manualNoticeRecipientWrap'),select=$('manualNoticeRecipient'),label=$('manualNoticeRecipientLabel');
+ if(!wrap||!select)return;
+ if(!['customer','single_mitra'].includes(audience)){wrap.classList.add('hidden');select.innerHTML='';return;}
+ wrap.classList.remove('hidden');label.textContent=audience==='customer'?'Pilih pelanggan JOS':'Pilih mitra aktif';
+ select.innerHTML='<option value="">Memuat akun...</option>';
+ try{
+  const {data,error}=await db.rpc('jos_admin_list_notification_recipients',{p_kind:audience==='customer'?'customer':'mitra'});
+  if(error)throw error;
+  select.innerHTML='<option value="">Pilih akun penerima</option>'+(data||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.label)+'</option>').join('');
+  if(!data?.length)select.innerHTML='<option value="">Tidak ada akun tersedia</option>';
+ }catch(e){select.innerHTML='<option value="">Gagal memuat akun</option>';setManualNoticeMsg('Gagal memuat penerima: '+(e.message||'Kesalahan'),true);}
+}
+$('manualNoticeAudience')?.addEventListener('change',loadManualNoticeRecipients);
 async function loadManualNotificationHistory(){
  const box=$('manualNoticeHistory');if(!box)return;
  box.textContent='Memuat riwayat...';
