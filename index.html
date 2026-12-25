@@ -1625,9 +1625,9 @@ function josWbMessage(e){
   document.getElementById('josWbSelected').textContent=josWbSelected.tag+' · '+josWbSelected.selector;
   document.getElementById('josWbText').value=josWbSelected.text||'';
   document.getElementById('josWbText').disabled=!josWbSelected.textEditable;
+  const old=josWbOverrides.find(x=>x.selector===josWbSelected.selector);
   document.getElementById('josWbImage').value=old?.src||josWbSelected.src||'';
   document.getElementById('josWbImage').disabled=josWbSelected.tag!=='img';
-  const old=josWbOverrides.find(x=>x.selector===josWbSelected.selector);
   Object.entries(josWbFields).forEach(([key,id])=>document.getElementById(id).value=old?.styles?.[key]??'');
   if(old?.text!==undefined)document.getElementById('josWbText').value=old.text;
  }
