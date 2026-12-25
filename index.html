@@ -137,7 +137,7 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 
 /* Dashboard navigation: empat menu utama di bawah dan lonceng di header. */
 .headrow{align-items:center}
-.header-notification{width:44px;height:44px;flex:0 0 44px;border:1px solid #ffffff70;border-radius:14px;background:#ffffff20;color:#fff;font-size:22px;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 12px #00335a30}
+.header-notification{display:none;width:44px;height:44px;flex:0 0 44px;border:1px solid #ffffff70;border-radius:14px;background:#ffffff20;color:#fff;font-size:22px;display:grid;place-items:center;cursor:pointer;box-shadow:0 3px 12px #00335a30}
 .header-notification:active{transform:scale(.96)}
 .nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));justify-content:stretch;gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 .nav button{font-size:11px;padding:6px 3px;gap:4px}
@@ -495,6 +495,7 @@ async function checkAdminSession(){
   $('adminEmail').textContent = session.user.email || 'Admin JOS';
   $('loginView').classList.add('hidden');
   $('adminApp').classList.remove('hidden');
+  const headerBell=document.querySelector('.header-notification');if(headerBell)headerBell.style.display='grid';
 
   initAdminNotifySettings();
   startAdminBookingListener();
