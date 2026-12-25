@@ -135,7 +135,11 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 @media(min-width:700px){.jos-admin-install-popup{bottom:18px}}
 
 </style>
-</head>
+<style>
+#tab-website .field{margin:10px 0}#tab-website input,#tab-website textarea,#tab-website select{width:100%;padding:10px;border:1px solid #d8e2ed;border-radius:9px;font:inherit;background:#fff;color:#19334c}
+#tab-website .actions{display:flex;flex-wrap:wrap;gap:8px}#tab-website .btn{cursor:pointer}
+@media(max-width:760px){#tab-website> .card>div[style*="grid-template-columns"]{display:block!important}#josWbFrame{height:520px!important;margin-bottom:14px}}
+</style></head>
 <body>
 
 <header class="head">
@@ -175,6 +179,7 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <button data-tab="affiliate"><span class="navicon">💸</span>Affiliate</button>
 <button data-tab="reports"><span class="navicon">📈</span>Laporan</button>
 <button data-tab="account"><span class="navicon">👤</span>Akun</button>
+<button data-tab="website"><span class="navicon">🛠️</span>Website Builder</button>
 </div>
 
 <section id="tab-orders" class="tab">
@@ -269,6 +274,43 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 </div>
 </section>
 
+
+<section id="tab-website" class="tab hidden">
+ <div class="card">
+  <div class="title">JOS Website Builder</div>
+  <p class="sub">Pilih elemen langsung dari pratinjau website, lalu ubah teks dan tampilannya. Perubahan disimpan sebagai draft sampai diterbitkan.</p>
+  <div class="actions" style="margin:10px 0">
+   <button class="btn" id="josWbReload">Muat Draft</button>
+   <button class="btn gray" id="josWbReset">Batalkan Pilihan</button>
+   <button class="btn" id="josWbSave">Simpan Draft</button>
+   <button class="btn" style="background:#16834b" id="josWbPublish">Terbitkan Website</button>
+  </div>
+  <div id="josWbStatus" class="msg">Memeriksa akses admin...</div>
+  <div style="display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:14px;align-items:start">
+   <div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><strong>Pratinjau website</strong><span class="sub">Klik elemen untuk memilih</span></div>
+    <iframe id="josWbFrame" title="Pratinjau website JOS" src="https://jasaorangsuruhanjos-cmyk.github.io/BOKING-STAGING/?jos_builder_preview=1" style="width:100%;height:680px;border:1px solid #d9e3ef;border-radius:14px;background:#fff"></iframe>
+   </div>
+   <div>
+    <div class="title">Edit elemen terpilih</div>
+    <div id="josWbSelected" class="sub" style="padding:10px;background:#f3f7fb;border-radius:9px;margin:8px 0">Belum ada elemen dipilih.</div>
+    <div class="field"><label>Teks elemen (khusus elemen tanpa anak)</label><textarea id="josWbText" rows="3" placeholder="Pilih elemen teks terlebih dahulu"></textarea></div>
+    <div class="field"><label>Warna teks</label><input id="josWbColor" type="text" placeholder="#123456 atau kosongkan"></div>
+    <div class="field"><label>Warna latar</label><input id="josWbBg" type="text" placeholder="#ffffff atau transparent"></div>
+    <div class="field"><label>Ukuran teks</label><input id="josWbFont" type="text" placeholder="16px"></div>
+    <div class="field"><label>Ketebalan teks</label><select id="josWbWeight"><option value="">Tidak diubah</option><option value="400">Normal</option><option value="600">Semi-bold</option><option value="700">Bold</option><option value="800">Extra bold</option><option value="900">Black</option></select></div>
+    <div class="field"><label>Perataan teks</label><select id="josWbAlign"><option value="">Tidak diubah</option><option value="left">Kiri</option><option value="center">Tengah</option><option value="right">Kanan</option></select></div>
+    <div class="field"><label>Padding / ruang dalam</label><input id="josWbPadding" type="text" placeholder="12px"></div>
+    <div class="field"><label>Margin / jarak luar</label><input id="josWbMargin" type="text" placeholder="8px"></div>
+    <div class="field"><label>Lebar</label><input id="josWbWidth" type="text" placeholder="100% atau 320px"></div>
+    <div class="field"><label>Sudut / radius</label><input id="josWbRadius" type="text" placeholder="12px"></div>
+    <div class="field"><label>Tampilan elemen</label><select id="josWbDisplay"><option value="">Tidak diubah</option><option value="none">Sembunyikan</option><option value="block">Tampilkan (block)</option><option value="flex">Tampilkan (flex)</option></select></div>
+    <button class="btn" id="josWbApply" style="width:100%">Terapkan ke Pratinjau</button>
+    <div class="sub" style="margin-top:10px">Catatan: editor ini mengubah elemen yang dipilih tanpa mengedit kode booking atau alur transaksi. Untuk menjaga struktur halaman, teks hanya bisa diganti pada elemen teks yang tidak memiliki elemen anak.</div>
+   </div>
+  </div>
+ </div>
+</section>
 <section id="tab-account" class="tab hidden">
 <div id="accountOverview">
 <div class="card">
@@ -500,7 +542,8 @@ history:['Riwayat Pesanan',''],
 manage:['Kelola Mitra',''],
 affiliate:['Manajemen Affiliate JOS','Persetujuan pendaftaran dan pengelolaan affiliate.'],
 reports:['Laporan',''],
-account:['Akun Admin','']
+account:['Akun Admin',''],
+website:['JOS Website Builder','Atur tampilan website JOS melalui editor visual.']
 };
 $('pageHeading').textContent=titles[name][0];
 $('pageSubheading').textContent=titles[name][1];
@@ -509,6 +552,7 @@ if(name==='manage')loadMitra();
 if(name==='affiliate')loadAffiliates();
 if(name==='reports')switchReportSource(activeReportSource);
 if(name==='account'){hideAccountSettings();}
+if(name==='website'){initJosWebsiteBuilder();}
 }
 
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
@@ -1546,6 +1590,71 @@ console.error('Service Worker gagal didaftarkan:',err);
 });
 });
 }
+</script>
+
+<script>
+/* JOS Website Builder - hanya tersedia setelah sesi admin terverifikasi */
+let josWbInitialized=false,josWbOverrides=[],josWbSelected=null;
+const JOS_WB_URL='https://aqhfkcdglfijdtsgyzmq.supabase.co';
+const JOS_WB_KEY='sb_publishable_Ymh1RsVe9Ba9No27l58jGA_hpD04lSw';
+const josWbDb=window.supabase.createClient(JOS_WB_URL,JOS_WB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+const josWbFields={color:'josWbColor',backgroundColor:'josWbBg',fontSize:'josWbFont',fontWeight:'josWbWeight',textAlign:'josWbAlign',padding:'josWbPadding',margin:'josWbMargin',width:'josWbWidth',borderRadius:'josWbRadius',display:'josWbDisplay'};
+function josWbStatus(s,bad=false){const e=document.getElementById('josWbStatus');if(e){e.textContent=s;e.style.color=bad?'#b42318':'#16834b';}}
+function josWbSend(type,data={}){document.getElementById('josWbFrame')?.contentWindow?.postMessage({source:'jos-admin-builder',type,...data},'https://jasaorangsuruhanjos-cmyk.github.io');}
+async function initJosWebsiteBuilder(){
+ if(josWbInitialized)return;josWbInitialized=true;
+ const {data:{session},error}=await josWbDb.auth.getSession();
+ if(error||!session){josWbStatus('Sesi admin tidak ditemukan. Silakan login ulang.',true);return;}
+ const {data:admin,error:roleError}=await josWbDb.from('jos_admin_users').select('user_id').eq('user_id',session.user.id).maybeSingle();
+ if(roleError||!admin){josWbStatus('Akses ditolak: akun bukan admin JOS.',true);return;}
+ window.addEventListener('message',josWbMessage);
+ document.getElementById('josWbFrame').addEventListener('load',()=>{josWbSend('enable');josWbSend('apply',{overrides:josWbOverrides});});
+ await josWbLoadDraft();
+}
+async function josWbLoadDraft(){
+ const {data,error}=await josWbDb.from('jos_website_drafts').select('content').eq('id','main').maybeSingle();
+ if(error){josWbStatus('Gagal memuat draft: '+error.message,true);return;}
+ josWbOverrides=Array.isArray(data?.content?.overrides)?data.content.overrides:[];
+ josWbSend('apply',{overrides:josWbOverrides});josWbStatus('Draft dimuat. '+josWbOverrides.length+' perubahan tersimpan.');
+}
+function josWbMessage(e){
+ if(e.origin!=='https://jasaorangsuruhanjos-cmyk.github.io'||e.data?.source!=='jos-site-builder')return;
+ if(e.data.type==='selected'){
+  josWbSelected=e.data.element;
+  document.getElementById('josWbSelected').textContent=josWbSelected.tag+' · '+josWbSelected.selector;
+  document.getElementById('josWbText').value=josWbSelected.text||'';
+  document.getElementById('josWbText').disabled=!josWbSelected.textEditable;
+  const old=josWbOverrides.find(x=>x.selector===josWbSelected.selector);
+  Object.entries(josWbFields).forEach(([key,id])=>document.getElementById(id).value=old?.styles?.[key]??'');
+  if(old?.text!==undefined)document.getElementById('josWbText').value=old.text;
+ }
+}
+function josWbReadStyles(){
+ const out={};Object.entries(josWbFields).forEach(([key,id])=>{const v=document.getElementById(id).value.trim();if(v)out[key]=v;});return out;
+}
+document.getElementById('josWbApply').onclick=()=>{
+ if(!josWbSelected){josWbStatus('Pilih elemen dari pratinjau dahulu.',true);return;}
+ const styles=josWbReadStyles(),textEl=document.getElementById('josWbText');
+ const item={selector:josWbSelected.selector,styles};
+ if(!textEl.disabled)item.text=textEl.value;
+ const idx=josWbOverrides.findIndex(x=>x.selector===item.selector);
+ if(idx>=0)josWbOverrides[idx]=item;else josWbOverrides.push(item);
+ josWbSend('apply',{overrides:josWbOverrides});
+ josWbStatus('Perubahan diterapkan pada pratinjau. Simpan draft untuk menyimpan.');
+};
+document.getElementById('josWbSave').onclick=async()=>{
+ const {data:{session}}=await josWbDb.auth.getSession();if(!session){josWbStatus('Sesi berakhir. Login ulang.',true);return;}
+ const {error}=await josWbDb.from('jos_website_drafts').upsert({id:'main',content:{overrides:josWbOverrides},updated_at:new Date().toISOString(),updated_by:session.user.id});
+ if(error){josWbStatus('Gagal menyimpan draft: '+error.message,true);return;}josWbStatus('Draft berhasil disimpan. Website publik belum berubah.');
+};
+document.getElementById('josWbPublish').onclick=async()=>{
+ if(!confirm('Terbitkan seluruh perubahan draft ke website JOS?'))return;
+ const {data:{session}}=await josWbDb.auth.getSession();if(!session){josWbStatus('Sesi berakhir. Login ulang.',true);return;}
+ const {error}=await josWbDb.from('jos_website_published').upsert({id:'main',content:{overrides:josWbOverrides},published_at:new Date().toISOString(),published_by:session.user.id});
+ if(error){josWbStatus('Publikasi gagal: '+error.message,true);return;}josWbStatus('Berhasil diterbitkan. Muat ulang website JOS untuk melihat perubahan.');
+};
+document.getElementById('josWbReload').onclick=josWbLoadDraft;
+document.getElementById('josWbReset').onclick=()=>{josWbSelected=null;document.getElementById('josWbSelected').textContent='Belum ada elemen dipilih.';josWbSend('disable');};
 </script>
 </body>
 </html>
