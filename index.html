@@ -1173,19 +1173,30 @@ function parseMoneyFromText(text,label){
 }
 function calculateMitraFee(o){
  const d=String(o.deskripsi||'');
- // Fee mitra adalah 100% tarif per mitra dari layanan; admin 20% ditambahkan ke tagihan pelanggan, bukan dipotong dari fee mitra.
- // Tarif eksplisit dari layanan, misalnya "Rp125.000 per mitra".
+ const count=Math.max(1,Number(o.required_mitra_count||((d.match(/Jumlah mitra\s*:\s*(\d+)/i)||[])[1])||1));
+ // Pesanan dengan penanda skema baru: 20% dari tagihan pelanggan untuk JOS,
+ // 80% sisanya dibagi rata ke jumlah mitra yang dibutuhkan.
+ if(d.includes('Komisi JOS 20%')){
+  const gross=Number(o.harga_jasa||0);
+  if(Number.isFinite(gross)&&gross>0)return (gross*.80)/count;
+  return null;
+ }
+ // Pesanan lama tetap memakai aturan lama agar riwayat tidak berubah.
  let m=d.match(/[—–-]\s*Rp\s*([0-9.]+)\s*per\s*mitra/i);
  if(!m)m=d.match(/Rp\s*([0-9.]+)\s*\/\s*mitra/i);
  if(m){const v=Number(m[1].replace(/\./g,''));if(Number.isFinite(v)&&v>=0)return v;}
- // Cadangan: subtotal dibagi jumlah mitra.
  const subtotal=parseMoneyFromText(d,'Subtotal');
- const count=Math.max(1,Number(o.required_mitra_count||((d.match(/Jumlah mitra\s*:\s*(\d+)/i)||[])[1])||1));
  if(subtotal!==null&&Number.isFinite(subtotal))return Math.round(subtotal/count);
  if(o.upah_mitra!==null&&o.upah_mitra!==undefined&&Number.isFinite(Number(o.upah_mitra)))return Number(o.upah_mitra);
  return null;
 }
 async function setOrderStatus(id,status){
+ // Portal Admin staging berbagi database dengan produksi: hanya uji tampilan/laporan.
+ // Cegah perubahan status atau nominal pada pesanan pelanggan sungguhan.
+ if(location.hostname==='jasaorangsuruhanjos-cmyk.github.io' && location.pathname.startsWith('/ADMIN-STAGING/')){
+  alert('Mode uji ADMIN-STAGING: perubahan status dan nominal pesanan dinonaktifkan agar tidak mengubah pesanan produksi.');
+  return;
+ }
  if(!confirm('Ubah status pesanan menjadi '+status+'?'))return;
  try{
   let fee=null;
@@ -1199,7 +1210,7 @@ async function setOrderStatus(id,status){
   }
   const {error}=await db.rpc('jos_admin_set_order_status',{p_order_id:String(id),p_status:status});
   if(error)throw error;
-  if(status==='Tersedia')alert('Pesanan berhasil ditampilkan ke mitra. Fee bersih '+money(fee)+' per mitra sudah disimpan utuh. Admin 20% ditanggung pelanggan.');
+  if(status==='Tersedia')alert('Pesanan berhasil ditampilkan ke mitra. Fee bersih '+money(fee)+' per mitra sudah disimpan utuh. Komisi JOS 20% dihitung dari total tagihan; mitra menerima bersih 80%.');
   await loadOrders();
  }catch(e){alert('Gagal mengubah status: '+e.message);}
 }
@@ -1295,8 +1306,10 @@ if(assignError)throw Error('Gagal membaca jumlah mitra yang benar-benar ditugask
 // Jumlah mitra laporan memakai penugasan nyata; jangan mengasumsikan minimal satu mitra.
 const mitraCount=o=>Number(assignedCount[String(o.id)]||0);
 const orderValues=o=>{
-const perMitra=Number(o.upah_mitra||0),count=mitraCount(o),wages=perMitra*count,gross=Number(o.harga_jasa||0),admin=gross*.20,expected=gross;
-return {count,perMitra,wages,admin,gross,expected,difference:gross-wages-admin,valid:count>0&&perMitra>0&&gross>0};
+const perMitra=Number(o.upah_mitra||0),count=mitraCount(o),wages=perMitra*count,gross=Number(o.harga_jasa||0);
+const isNewSplit=String(o.deskripsi||'').includes('Komisi JOS 20%');
+const admin=isNewSplit?gross*.20:wages*.20,expected=wages+admin;
+return {count,perMitra,wages,admin,gross,expected,difference:gross-expected,valid:count>0&&perMitra>0&&gross>0};
 };
 const totals=rows.reduce((a,o)=>{
 const v=orderValues(o);
