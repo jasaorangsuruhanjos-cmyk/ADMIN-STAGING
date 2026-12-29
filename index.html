@@ -257,6 +257,20 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
  <button type="button" id="driverActiveTab" onclick="setDriverAdminFilter('active')">Akun Driver Aktif</button>
 </div>
 <div id="driverAdminMessage" class="msg"></div>
+<details class="item" style="margin:14px 0"><summary style="font-weight:800;cursor:pointer">＋ Buat Pesanan Driver</summary>
+ <form id="driverOrderForm" style="padding-top:14px">
+  <div class="field"><label for="drvOrderService">Jenis layanan</label><input id="drvOrderService" required placeholder="Contoh: Angkut barang"></div>
+  <div class="field"><label for="drvOrderDescription">Keterangan pekerjaan</label><textarea id="drvOrderDescription" rows="2" placeholder="Detail pekerjaan, jumlah barang, catatan..."></textarea></div>
+  <div class="field"><label for="drvOrderCustomer">Nama pelanggan</label><input id="drvOrderCustomer" required></div>
+  <div class="field"><label for="drvOrderPhone">WhatsApp pelanggan</label><input id="drvOrderPhone" required inputmode="tel"></div>
+  <div class="field"><label for="drvOrderPickup">Alamat penjemputan</label><textarea id="drvOrderPickup" rows="2" required></textarea></div>
+  <div class="field"><label for="drvOrderPickupArea">Area penjemputan</label><input id="drvOrderPickupArea" placeholder="Kecamatan / kota"></div>
+  <div class="field"><label for="drvOrderDestination">Alamat tujuan (opsional)</label><textarea id="drvOrderDestination" rows="2"></textarea></div>
+  <div class="field"><label for="drvOrderDestinationArea">Area tujuan</label><input id="drvOrderDestinationArea" placeholder="Kecamatan / kota"></div>
+  <div class="field"><label for="drvOrderPrice">Tarif Driver (Rp)</label><input id="drvOrderPrice" type="number" min="0" step="1000" required></div>
+  <button class="btn green" id="drvOrderSubmit" type="submit">Terbitkan Pesanan & Kirim Notifikasi</button>
+ </form>
+</details>
 <div id="driverList"><div class="empty">Memuat pendaftaran Driver...</div></div>
 </div>
 </section>
@@ -691,6 +705,17 @@ function changeDriverStatus(id,status){
 function approveAllDriver(id){
  if(confirm('Setujui seluruh 7 dokumen, kendaraan, dan aktifkan akun Driver ini?'))runDriverReview('approve_all_driver',{driver_id:id},'Seluruh dokumen dan kendaraan disetujui. Akun masuk ke daftar Driver Aktif.');
 }
+async function createDriverOrder(event){
+ event.preventDefault();
+ const button=$('drvOrderSubmit');button.disabled=true;button.textContent='Menerbitkan...';
+ const payload={service_name:$('drvOrderService').value.trim(),description:$('drvOrderDescription').value.trim(),customer_name:$('drvOrderCustomer').value.trim(),customer_phone:$('drvOrderPhone').value.trim(),pickup_address:$('drvOrderPickup').value.trim(),pickup_area:$('drvOrderPickupArea').value.trim(),destination_address:$('drvOrderDestination').value.trim(),destination_area:$('drvOrderDestinationArea').value.trim(),price_amount:Number($('drvOrderPrice').value)};
+ try{
+  const result=await driverAdminCall('create_driver_order',payload);
+  $('driverAdminMessage').textContent='Pesanan '+result.order.order_code+' berhasil diterbitkan. Notifikasi dikirim ke '+result.notified_drivers+' Driver aktif.';
+  $('driverOrderForm').reset();
+ }catch(e){$('driverAdminMessage').textContent=e.message;$('driverAdminMessage').className='msg err';}
+ finally{button.disabled=false;button.textContent='Terbitkan Pesanan & Kirim Notifikasi';}
+}
 async function loadDrivers(){
  const box=$('driverList'),msgBox=$('driverAdminMessage');if(box)box.innerHTML='<div class="empty">Memuat data Driver...</div>';if(msgBox)msgBox.textContent='';
  try{const result=await driverAdminCall('list_drivers');driverAdminRows=result.drivers||[];renderDrivers();}
@@ -706,6 +731,7 @@ function reviewDriverVehicle(id,status){runDriverReview('review_vehicle',{vehicl
 function approveDriver(id){if(confirm('Setujui akun Driver ini?'))runDriverReview('approve_driver',{driver_id:id},'Akun Driver berhasil disetujui dan kendaraan yang disetujui diaktifkan.')}
 function rejectDriver(id){if(confirm('Tolak pendaftaran Driver ini?'))runDriverReview('reject_driver',{driver_id:id},'Pendaftaran Driver ditolak.')}
 
+$('driverOrderForm')?.addEventListener('submit',createDriverOrder);
 function tab(name){
 document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
 document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('hidden',s.id!=='tab-'+name));
