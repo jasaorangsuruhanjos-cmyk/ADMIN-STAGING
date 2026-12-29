@@ -271,6 +271,7 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
   <button class="btn green" id="drvOrderSubmit" type="submit">Terbitkan Pesanan & Kirim Notifikasi</button>
  </form>
 </details>
+<details class="item" style="margin:14px 0"><summary style="font-weight:800;cursor:pointer">📦 Pesanan Driver</summary><div class="actions" style="margin:10px 0"><button class="btn gray" type="button" onclick="loadDriverOrdersAdmin()">Muat ulang pesanan</button></div><div id="driverAdminOrderList"><div class="empty">Memuat pesanan Driver...</div></div></details>
 <div id="driverList"><div class="empty">Memuat pendaftaran Driver...</div></div>
 </div>
 </section>
@@ -705,6 +706,17 @@ function changeDriverStatus(id,status){
 function approveAllDriver(id){
  if(confirm('Setujui seluruh 7 dokumen, kendaraan, dan aktifkan akun Driver ini?'))runDriverReview('approve_all_driver',{driver_id:id},'Seluruh dokumen dan kendaraan disetujui. Akun masuk ke daftar Driver Aktif.');
 }
+async function loadDriverOrdersAdmin(){
+ const box=$('driverAdminOrderList');if(!box)return;
+ box.innerHTML='<div class="empty">Memuat pesanan Driver...</div>';
+ try{
+  const result=await driverAdminCall('list_driver_orders');
+  const rows=result.orders||[];
+  if(!rows.length){box.innerHTML='<div class="empty">Belum ada pesanan Driver.</div>';return}
+  const labels={available:'Tersedia',accepted:'Diterima',on_the_way:'Menuju Lokasi',in_progress:'Sedang Dikerjakan',completed:'Selesai',cancelled:'Dibatalkan'};
+  box.innerHTML=rows.map(o=>'<article class="item" style="margin:8px 0"><div style="display:flex;justify-content:space-between;gap:8px"><strong>'+esc(o.service_name)+' • '+esc(o.order_code)+'</strong><span class="badge">'+esc(labels[o.status]||o.status)+'</span></div><div class="meta">Tarif Driver: Rp'+Number(o.price_amount||0).toLocaleString('id-ID')+'<br>Jemput: '+esc(o.pickup_area||'-')+'<br>Tujuan: '+esc(o.destination_area||'-')+'<br>Driver: '+esc(o.driver?.full_name||'Belum diambil')+(o.driver?.phone?' • '+esc(o.driver.phone):'')+'<br>Waktu: '+esc(dt(o.created_at))+'</div><div class="meta" style="margin-top:6px">Alamat jemput: '+esc(o.details?.pickup_address||'-')+'<br>Alamat tujuan: '+esc(o.details?.destination_address||'-')+'<br>Pelanggan: '+esc(o.details?.customer_name||'-')+' • '+esc(o.details?.customer_phone||'-')+'</div></article>').join('');
+ }catch(e){box.innerHTML='<div class="notice">Gagal memuat pesanan Driver: '+esc(e.message)+'</div>';}
+}
 async function createDriverOrder(event){
  event.preventDefault();
  const button=$('drvOrderSubmit');button.disabled=true;button.textContent='Menerbitkan...';
@@ -749,7 +761,7 @@ $('pageHeading').textContent=titles[name][0];
 $('pageSubheading').textContent=titles[name][1];
 if(name==='history'){switchHistorySource(activeHistorySource);}
 if(name==='manage')loadMitra();
-if(name==='driver')loadDrivers();
+if(name==='driver'){loadDrivers();loadDriverOrdersAdmin();}
 if(name==='affiliate')loadAffiliates();
 if(name==='reports')switchReportSource(activeReportSource);
 if(name==='notifications')loadManualNotificationHistory();
