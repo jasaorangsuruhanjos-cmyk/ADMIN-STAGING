@@ -248,9 +248,12 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 
 <section id="tab-driver" class="tab hidden">
 <div class="card">
-<div class="title">Kelola Driver</div>
-<p class="sub">Persetujuan dan pengelolaan pendaftaran driver JOS.</p>
-<div class="notice">Menu Driver sudah disiapkan. Koneksi aman ke database Driver Staging dan fitur pemeriksaan dokumen/persetujuan akan diaktifkan pada tahap integrasi berikutnya.</div>
+<div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+ <div><div class="title" style="margin-bottom:3px">Kelola Driver</div><p class="sub">Periksa profil, kendaraan, dan 7 dokumen sebelum menyetujui akun.</p></div>
+ <button class="btn gray" style="width:auto" type="button" onclick="loadDrivers()">Muat ulang</button>
+</div>
+<div id="driverAdminMessage" class="msg"></div>
+<div id="driverList"><div class="empty">Memuat pendaftaran Driver...</div></div>
 </div>
 </section>
 
@@ -612,6 +615,57 @@ async function loadManualNotificationHistory(){
 }
 $('manualNoticeSend')?.addEventListener('click',sendManualNotification);
 
+
+const DRIVER_ADMIN_URL='https://szuerkvchapsciccpeyp.supabase.co/functions/v1/driver-admin';
+const DRIVER_ADMIN_KEY='sb_publishable_OJw4fmAHQvRWbRJKCRtg4Q_VW6oGN-P';
+const DRIVER_DOC_LABELS={profile_photo:'Foto Profil',ktp:'KTP',sim:'SIM',stnk:'STNK',selfie_ktp:'Selfie dengan KTP',vehicle_front:'Foto Kendaraan Depan',vehicle_side:'Foto Kendaraan Samping'};
+const DRIVER_VEHICLE_LABELS={pickup:'Pickup',blind_van:'Blind Van',engkel:'Engkel',truk:'Truk'};
+let driverAdminRows=[];
+async function driverAdminCall(action,extra={}){
+ const {data:{session},error:sessionError}=await db.auth.getSession();
+ if(sessionError)throw sessionError;
+ if(!session?.access_token)throw new Error('Sesi admin berakhir. Silakan login ulang.');
+ const response=await fetch(DRIVER_ADMIN_URL,{method:'POST',headers:{'Content-Type':'application/json','apikey':DRIVER_ADMIN_KEY,'Authorization':'Bearer '+session.access_token},body:JSON.stringify({action,...extra})});
+ let result={};try{result=await response.json()}catch(_){}
+ if(!response.ok)throw new Error(result.error||'Permintaan Driver gagal ('+response.status+').');
+ return result;
+}
+function driverStatusLabel(status){return status==='approved'?'Disetujui':status==='rejected'?'Ditolak':status==='suspended'?'Ditangguhkan':'Menunggu'}
+function renderDrivers(){
+ const box=$('driverList');if(!box)return;
+ if(!driverAdminRows.length){box.innerHTML='<div class="empty">Belum ada pendaftaran Driver. Data akan muncul setelah calon Driver mendaftar.</div>';return}
+ box.innerHTML=driverAdminRows.map(driver=>{
+  const docs=driver.documents||[],vehicles=driver.vehicles||[];
+  const allDocs=Object.keys(DRIVER_DOC_LABELS).every(type=>docs.some(d=>d.document_type===type&&d.verification_status==='approved'));
+  const vehicleOk=vehicles.some(v=>v.verification_status==='approved');
+  const ready=allDocs&&vehicleOk;
+  const docHtml=Object.entries(DRIVER_DOC_LABELS).map(([type,label])=>{
+   const doc=docs.find(d=>d.document_type===type);
+   const state=doc?driverStatusLabel(doc.verification_status):'Belum diunggah';
+   const preview=doc?.signed_url?'<a href="'+esc(doc.signed_url)+'" target="_blank" rel="noopener"><img src="'+esc(doc.signed_url)+'" alt="'+esc(label)+'" style="display:block;width:100%;max-width:230px;max-height:180px;object-fit:contain;border:1px solid var(--line);border-radius:9px;margin:7px 0"></a>':'<div class="meta">File belum tersedia</div>';
+   const actions=doc?'<div class="actions"><button class="btn green" type="button" onclick="reviewDriverDoc(\''+esc(doc.id)+'\',\'approved\')">Setujui</button><button class="btn red" type="button" onclick="reviewDriverDoc(\''+esc(doc.id)+'\',\'rejected\')">Tolak dokumen</button></div>':'';
+   return '<div class="item" style="margin:7px 0"><strong>'+esc(label)+'</strong> <span class="badge">'+esc(state)+'</span>'+preview+actions+'</div>';
+  }).join('');
+  const vehicleHtml=vehicles.length?vehicles.map(v=>'<div class="item"><strong>'+esc(DRIVER_VEHICLE_LABELS[v.vehicle_type]||v.vehicle_type)+' • '+esc(v.license_plate)+'</strong> <span class="badge">'+esc(driverStatusLabel(v.verification_status))+'</span><div class="actions"><button class="btn green" type="button" onclick="reviewDriverVehicle(\''+esc(v.id)+'\',\'approved\')">Setujui kendaraan</button><button class="btn red" type="button" onclick="reviewDriverVehicle(\''+esc(v.id)+'\',\'rejected\')">Tolak kendaraan</button></div></div>').join(''):'<div class="notice">Belum ada data kendaraan.</div>';
+  const accountActions=driver.account_status==='approved'?'<span class="badge green">Akun Driver aktif</span>':'<div class="actions"><button class="btn green" type="button" '+(ready?'':'disabled title="Setujui semua 7 dokumen dan minimal satu kendaraan terlebih dahulu"')+' onclick="approveDriver(\''+esc(driver.user_id)+'\')">Setujui akun Driver</button><button class="btn red" type="button" onclick="rejectDriver(\''+esc(driver.user_id)+'\')">Tolak pendaftaran</button></div>';
+  return '<article class="item"><div class="row" style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px"><div><strong>'+esc(driver.full_name||'Driver tanpa nama')+'</strong><div class="meta">WhatsApp: '+esc(driver.phone||'-')+'<br>Area: '+esc(driver.service_area||'-')+'<br>Daftar: '+esc(dt(driver.created_at))+'</div></div><span class="badge '+(driver.account_status==='approved'?'green':driver.account_status==='rejected'?'red':'')+'">'+esc(driverStatusLabel(driver.account_status))+'</span></div><h3 style="font-size:14px;margin:14px 0 7px">Data kendaraan</h3>'+vehicleHtml+'<h3 style="font-size:14px;margin:14px 0 7px">Pemeriksaan dokumen</h3>'+docHtml+'<div class="notice" style="margin-top:12px">'+(ready?'Semua dokumen dan kendaraan telah disetujui. Akun siap diaktifkan.':'Akun hanya dapat disetujui setelah seluruh 7 dokumen dan minimal satu kendaraan disetujui.')+'</div>'+accountActions+'</article>';
+ }).join('');
+}
+async function loadDrivers(){
+ const box=$('driverList'),msgBox=$('driverAdminMessage');if(box)box.innerHTML='<div class="empty">Memuat data Driver...</div>';if(msgBox)msgBox.textContent='';
+ try{const result=await driverAdminCall('list_drivers');driverAdminRows=result.drivers||[];renderDrivers();}
+ catch(e){if(box)box.innerHTML='<div class="notice">Gagal memuat Driver: '+esc(e.message)+'</div>';}
+}
+async function runDriverReview(action,extra,successText){
+ const msgBox=$('driverAdminMessage');if(msgBox)msgBox.textContent='Menyimpan pemeriksaan...';
+ try{await driverAdminCall(action,extra);if(msgBox)msgBox.textContent=successText;await loadDrivers();if(msgBox)msgBox.textContent=successText;}
+ catch(e){if(msgBox){msgBox.textContent=e.message;msgBox.className='msg err';}}
+}
+function reviewDriverDoc(id,status){runDriverReview('review_document',{document_id:id,status},'Status dokumen berhasil diperbarui.')}
+function reviewDriverVehicle(id,status){runDriverReview('review_vehicle',{vehicle_id:id,status},'Status kendaraan berhasil diperbarui.')}
+function approveDriver(id){if(confirm('Setujui akun Driver ini?'))runDriverReview('approve_driver',{driver_id:id},'Akun Driver berhasil disetujui dan kendaraan yang disetujui diaktifkan.')}
+function rejectDriver(id){if(confirm('Tolak pendaftaran Driver ini?'))runDriverReview('reject_driver',{driver_id:id},'Pendaftaran Driver ditolak.')}
+
 function tab(name){
 document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===name));
 document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('hidden',s.id!=='tab-'+name));
@@ -629,6 +683,7 @@ $('pageHeading').textContent=titles[name][0];
 $('pageSubheading').textContent=titles[name][1];
 if(name==='history'){switchHistorySource(activeHistorySource);}
 if(name==='manage')loadMitra();
+if(name==='driver')loadDrivers();
 if(name==='affiliate')loadAffiliates();
 if(name==='reports')switchReportSource(activeReportSource);
 if(name==='notifications')loadManualNotificationHistory();
