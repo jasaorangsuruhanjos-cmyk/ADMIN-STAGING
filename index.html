@@ -38,6 +38,11 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 .nav button .navicon{font-size:23px;line-height:1.15}
 .nav button.active{background:transparent;color:var(--blue)}
 .nav button.active .navicon{filter:drop-shadow(0 2px 2px #0759a844);transform:translateY(-2px)}
+/* Pastikan lima menu navigasi selalu sejajar dalam satu baris pada layar ponsel. */
+.nav{display:flex!important;flex-wrap:nowrap!important;align-items:stretch;width:100%;box-sizing:border-box;padding-left:2px;padding-right:2px}
+.nav button{flex:0 0 20%!important;width:20%;max-width:20%;min-width:0!important;white-space:nowrap;font-size:clamp(8px,2.45vw,10px);padding-left:0;padding-right:0;overflow:hidden}
+.nav button .navicon{font-size:clamp(19px,5.8vw,23px)}
+
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .stat{background:#f2f8ff;padding:13px;border-radius:13px}
 .stat small{font-size:10px;color:var(--muted)}
