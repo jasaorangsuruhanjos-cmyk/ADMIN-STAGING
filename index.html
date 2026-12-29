@@ -249,8 +249,12 @@ body{margin:0;background:var(--bg);font-family:Inter,system-ui,Arial,sans-serif;
 <section id="tab-driver" class="tab hidden">
 <div class="card">
 <div class="row" style="display:flex;align-items:center;justify-content:space-between;gap:10px">
- <div><div class="title" style="margin-bottom:3px">Kelola Driver</div><p class="sub">Periksa profil, kendaraan, dan 7 dokumen sebelum menyetujui akun.</p></div>
+ <div><div class="title" style="margin-bottom:3px">Kelola Driver</div><p class="sub">Kelola pendaftaran dan akun Driver aktif.</p></div>
  <button class="btn gray" style="width:auto" type="button" onclick="loadDrivers()">Muat ulang</button>
+</div>
+<div class="manage-tabs" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0">
+ <button type="button" id="driverPendingTab" class="active" onclick="setDriverAdminFilter('pending')">Pendaftaran Driver</button>
+ <button type="button" id="driverActiveTab" onclick="setDriverAdminFilter('active')">Akun Driver Aktif</button>
 </div>
 <div id="driverAdminMessage" class="msg"></div>
 <div id="driverList"><div class="empty">Memuat pendaftaran Driver...</div></div>
@@ -631,33 +635,41 @@ async function driverAdminCall(action,extra={}){
  return result;
 }
 function driverStatusLabel(status){return status==='approved'?'Disetujui':status==='rejected'?'Ditolak':status==='suspended'?'Ditangguhkan':'Menunggu'}
+let driverAdminFilter='pending';
+function setDriverAdminFilter(filter){
+ driverAdminFilter=filter==='active'?'active':'pending';
+ $('driverPendingTab')?.classList.toggle('active',driverAdminFilter==='pending');
+ $('driverActiveTab')?.classList.toggle('active',driverAdminFilter==='active');
+ renderDrivers();
+}
 function renderDrivers(){
  const box=$('driverList');if(!box)return;
- if(!driverAdminRows.length){box.innerHTML='<div class="empty">Belum ada pendaftaran Driver. Data akan muncul setelah calon Driver mendaftar.</div>';return}
- box.innerHTML=driverAdminRows.map(driver=>{
+ const rows=driverAdminRows.filter(d=>driverAdminFilter==='active'?d.account_status==='approved':d.account_status!=='approved');
+ if(!rows.length){box.innerHTML=driverAdminFilter==='active'?'<div class="empty">Belum ada akun Driver yang aktif.</div>':'<div class="empty">Tidak ada pendaftaran Driver yang menunggu persetujuan.</div>';return}
+ box.innerHTML=rows.map(driver=>{
   const docs=driver.documents||[],vehicles=driver.vehicles||[];
-  const allDocs=Object.keys(DRIVER_DOC_LABELS).every(type=>docs.some(d=>d.document_type===type&&d.verification_status==='approved'));
-  const vehicleOk=vehicles.some(v=>v.verification_status==='approved');
-  const ready=allDocs&&vehicleOk;
+  const allDocs=Object.keys(DRIVER_DOC_LABELS).every(type=>docs.some(d=>d.document_type===type));
+  const vehicleExists=vehicles.length>0;
   const docHtml=Object.entries(DRIVER_DOC_LABELS).map(([type,label])=>{
    const doc=docs.find(d=>d.document_type===type);
    const state=doc?driverStatusLabel(doc.verification_status):'Belum diunggah';
    const preview=doc?.signed_url?'<a href="'+esc(doc.signed_url)+'" target="_blank" rel="noopener"><img src="'+esc(doc.signed_url)+'" alt="'+esc(label)+'" style="display:block;width:100%;max-width:230px;max-height:180px;object-fit:contain;border:1px solid var(--line);border-radius:9px;margin:7px 0"></a>':'<div class="meta">File belum tersedia</div>';
-   const actions=doc?'<div class="actions"><button class="btn green" type="button" onclick="reviewDriverDoc(\''+esc(doc.id)+'\',\'approved\')">Setujui</button><button class="btn red" type="button" onclick="reviewDriverDoc(\''+esc(doc.id)+'\',\'rejected\')">Tolak dokumen</button></div>':'';
+   const actions=doc&&doc.verification_status==='pending'&&driverAdminFilter==='pending'?'<div class="actions"><button class="btn green" type="button" onclick="reviewDriverDoc(\''+esc(doc.id)+'\',\'approved\')">Setujui</button><button class="btn red" type="button" onclick="reviewDriverDoc(\''+esc(doc.id)+'\',\'rejected\')">Tolak dokumen</button></div>':'';
    return '<div class="item" style="margin:7px 0"><strong>'+esc(label)+'</strong> <span class="badge">'+esc(state)+'</span>'+preview+actions+'</div>';
   }).join('');
-  const vehicleHtml=vehicles.length?vehicles.map(v=>'<div class="item"><strong>'+esc(DRIVER_VEHICLE_LABELS[v.vehicle_type]||v.vehicle_type)+' • '+esc(v.license_plate)+'</strong> <span class="badge">'+esc(driverStatusLabel(v.verification_status))+'</span><div class="actions"><button class="btn green" type="button" onclick="reviewDriverVehicle(\''+esc(v.id)+'\',\'approved\')">Setujui kendaraan</button><button class="btn red" type="button" onclick="reviewDriverVehicle(\''+esc(v.id)+'\',\'rejected\')">Tolak kendaraan</button></div></div>').join(''):'<div class="notice">Belum ada data kendaraan.</div>';
-  const accountActions=driver.account_status==='approved'?'<span class="badge green">Akun Driver aktif</span>':'<div class="actions"><button class="btn green" type="button" '+(ready?'':'disabled title="Setujui semua 7 dokumen dan minimal satu kendaraan terlebih dahulu"')+' onclick="approveDriver(\''+esc(driver.user_id)+'\')">Setujui akun Driver</button><button class="btn red" type="button" onclick="rejectDriver(\''+esc(driver.user_id)+'\')">Tolak pendaftaran</button></div>';
+  const vehicleHtml=vehicles.length?vehicles.map(v=>'<div class="item"><strong>'+esc(DRIVER_VEHICLE_LABELS[v.vehicle_type]||v.vehicle_type)+' • '+esc(v.license_plate)+'</strong> <span class="badge">'+esc(driverStatusLabel(v.verification_status))+'</span>'+(driverAdminFilter==='pending'&&v.verification_status==='pending'?'<div class="actions"><button class="btn green" type="button" onclick="reviewDriverVehicle(\''+esc(v.id)+'\',\'approved\')">Setujui kendaraan</button><button class="btn red" type="button" onclick="reviewDriverVehicle(\''+esc(v.id)+'\',\'rejected\')">Tolak kendaraan</button></div>':'')+'</div>').join(''):'<div class="notice">Belum ada data kendaraan.</div>';
+  const actions=driverAdminFilter==='active'?'<span class="badge green">Akun Driver aktif</span>':'<div class="actions"><button class="btn green" type="button" '+(allDocs&&vehicleExists?'':'disabled title="Pastikan seluruh 7 dokumen dan data kendaraan sudah diunggah"')+' onclick="approveAllDriver(\''+esc(driver.user_id)+'\')">Setujui Semua & Aktifkan Driver</button><button class="btn red" type="button" onclick="rejectDriver(\''+esc(driver.user_id)+'\')">Tolak pendaftaran</button></div>';
   const detailId='driver-detail-'+driver.user_id;
-  return '<article class="item" style="padding:0;overflow:hidden"><button type="button" onclick="toggleDriverDetails(\''+esc(detailId)+'\')" aria-expanded="false" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:15px;color:inherit;cursor:pointer"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="min-width:0"><strong style="font-size:15px">'+esc(driver.full_name||'Driver tanpa nama')+'</strong><div class="meta" style="line-height:1.8;margin-top:5px">WhatsApp: '+esc(driver.phone||'-')+'<br>Area: '+esc(driver.service_area||'-')+'<br>Daftar: '+esc(dt(driver.created_at))+'</div></div><span class="badge '+(driver.account_status==='approved'?'green':driver.account_status==='rejected'?'red':'')+'" style="flex-shrink:0"> '+esc(driverStatusLabel(driver.account_status))+'　⌄</span></div></button><div id="'+detailId+'" style="display:none;padding:0 15px 15px;border-top:1px solid var(--line)"><h3 style="font-size:14px;margin:14px 0 7px">Data kendaraan</h3>'+vehicleHtml+'<h3 style="font-size:14px;margin:14px 0 7px">Pemeriksaan dokumen</h3>'+docHtml+'<div class="notice" style="margin-top:12px">'+(ready?'Semua dokumen dan kendaraan telah disetujui. Akun siap diaktifkan.':'Akun hanya dapat disetujui setelah seluruh 7 dokumen dan minimal satu kendaraan disetujui.')+'</div>'+accountActions+'</div></article>';
+  return '<article class="item" style="padding:0;overflow:hidden"><button type="button" onclick="toggleDriverDetails(\''+esc(detailId)+'\')" aria-expanded="false" style="display:block;width:100%;text-align:left;border:0;background:transparent;padding:15px;color:inherit;cursor:pointer"><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><div style="min-width:0"><strong style="font-size:15px">'+esc(driver.full_name||'Driver tanpa nama')+'</strong><div class="meta" style="line-height:1.8;margin-top:5px">WhatsApp: '+esc(driver.phone||'-')+'<br>Area: '+esc(driver.service_area||'-')+'<br>Daftar: '+esc(dt(driver.created_at))+'</div></div><span class="badge '+(driver.account_status==='approved'?'green':driver.account_status==='rejected'?'red':'')+'" style="flex-shrink:0">'+esc(driverStatusLabel(driver.account_status))+'　⌄</span></div></button><div id="'+detailId+'" style="display:none;padding:0 15px 15px;border-top:1px solid var(--line)"><h3 style="font-size:14px;margin:14px 0 7px">Data kendaraan</h3>'+vehicleHtml+'<h3 style="font-size:14px;margin:14px 0 7px">Pemeriksaan dokumen</h3>'+docHtml+'<div class="notice" style="margin-top:12px">'+(allDocs&&vehicleExists?'Semua persyaratan sudah tersedia. Periksa dokumen sebelum menyetujui.':'Persetujuan tersedia setelah seluruh 7 dokumen dan data kendaraan diunggah.')+'</div>'+actions+'</div></article>';
  }).join('');
 }
 function toggleDriverDetails(id){
  const panel=document.getElementById(id);if(!panel)return;
- const open=panel.style.display==='none';
- panel.style.display=open?'block':'none';
- const trigger=panel.previousElementSibling;
- if(trigger)trigger.setAttribute('aria-expanded',open?'true':'false');
+ const open=panel.style.display==='none';panel.style.display=open?'block':'none';
+ const trigger=panel.previousElementSibling;if(trigger)trigger.setAttribute('aria-expanded',open?'true':'false');
+}
+function approveAllDriver(id){
+ if(confirm('Setujui seluruh 7 dokumen, kendaraan, dan aktifkan akun Driver ini?'))runDriverReview('approve_all_driver',{driver_id:id},'Seluruh dokumen dan kendaraan disetujui. Akun masuk ke daftar Driver Aktif.');
 }
 async function loadDrivers(){
  const box=$('driverList'),msgBox=$('driverAdminMessage');if(box)box.innerHTML='<div class="empty">Memuat data Driver...</div>';if(msgBox)msgBox.textContent='';
